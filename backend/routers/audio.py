@@ -42,6 +42,10 @@ def save_message(db: Session, conversation_id: int, role: str, content: str):
     db.commit()
 
 
+MAX_AUDIO_SIZE = 50 * 1024 * 1024  # 50 MB
+ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".webm"}
+
+@router.post("/transcribe")
 @router.post("/upload")
 async def upload_audio(
     file: UploadFile = File(...),
@@ -49,16 +53,29 @@ async def upload_audio(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Upload an audio file, transcribe it, and return summary + session_id for chat."""
-    ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in [".mp3", ".wav", ".m4a", ".ogg", ".webm"]:
-        raise HTTPException(status_code=400, detail="Unsupported file type. Please upload an MP3, WAV, M4A, OGG, or WEBM file.")
+    """Upload an audio file, transcribe it with Whisper, and return summary + session_id for chat."""
+    safe_filename = os.path.basename(file.filename)
+    ext = os.path.splitext(safe_filename)[1].lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported audio format. Allowed formats: MP3, WAV, M4A, OGG, WEBM."
+        )
+
     try:
         file_bytes = await file.read()
-        result = audio_service.process_audio(file_bytes, file.filename, language)
+        if len(file_bytes) > MAX_AUDIO_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Audio file exceeds maximum allowed size of 50MB."
+            )
+        result = audio_service.process_audio(file_bytes, safe_filename, language)
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @router.post("/chat")

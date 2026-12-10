@@ -12,6 +12,8 @@ langchain-groq<0.3
 langchain-community<0.4
 langchain-core<0.4
 langchain-pinecone
+langgraph>=0.2.0
+mcp>=1.2.0
 youtube-transcript-api
 gtts
 requests

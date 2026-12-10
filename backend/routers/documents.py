@@ -64,9 +64,17 @@ async def chat(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    history = [tuple(msg) for msg in request.chat_history]
+    history = [tuple(msg) for msg in (request.chat_history or [])]
+    chat_mode = getattr(request, "mode", "natural") or "natural"
+    req_lang = getattr(request, "language", language) or language
     try:
-        response = rag_service.get_response(request.question, history, current_user.id, language)
+        response = rag_service.get_response(
+            question=request.question,
+            chat_history=history,
+            user_id=current_user.id,
+            language=req_lang,
+            mode=chat_mode
+        )
         # Persist to PostgreSQL
         conv = get_or_create_conversation(db, current_user, source="document")
         save_message(db, conv.id, "user", request.question)
@@ -74,3 +82,4 @@ async def chat(
         return response
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+

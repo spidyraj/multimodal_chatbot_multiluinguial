@@ -11,13 +11,17 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 from gtts import gTTS
 
 
+from collections import OrderedDict
+
 class AudioService:
     def __init__(self, api_key: str):
         self.api_key = api_key
         self.llm = ChatGroq(model_name="llama-3.3-70b-versatile", groq_api_key=api_key)
         self.embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-        # In-memory session store: session_id -> transcript text + vector store
-        self.sessions: dict = {}
+        # In-memory session store bounded to max 100 sessions to prevent memory leaks
+        self.sessions: OrderedDict = OrderedDict()
+        self.max_sessions: int = 100
+
 
     def _transcribe_audio(self, file_bytes: bytes, filename: str) -> dict:
         """Send audio bytes to Groq Whisper API; returns transcript text + timestamped segments."""
@@ -90,6 +94,11 @@ class AudioService:
 
         vector_store = self._build_vector_store(transcript, segments)
         session_id = str(uuid.uuid4())
+
+        # LRU eviction if max capacity reached
+        if len(self.sessions) >= self.max_sessions:
+            self.sessions.popitem(last=False)
+
         self.sessions[session_id] = {
             "transcript": transcript,
             "vector_store": vector_store,
@@ -97,6 +106,7 @@ class AudioService:
         }
 
         return {"session_id": session_id, "transcript": transcript, "summary": summary, "segments": segments}
+
 
     def chat(self, session_id: str, question: str, chat_history: list, language: str = "English") -> dict:
         """Chat with the audio content using RAG."""
