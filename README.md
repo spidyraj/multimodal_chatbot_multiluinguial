@@ -359,16 +359,16 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
 ### Backend `.env` Configuration
 ```env
 # Database
-DATABASE_URL=postgresql://user:password@localhost:5432/queryvault
+DATABASE_URL=
 
 # AI Inference Keys
-GROQ_API_KEY=gsk_your_groq_api_key_here
-PINECONE_API_KEY=your_pinecone_api_key_here
-PINECONE_INDEX_NAME=queryvault
+GROQ_API_KEY=
+PINECONE_API_KEY=
+PINECONE_INDEX_NAME=
 
 # Authentication & Security
-JWT_SECRET_KEY=your-super-strong-jwt-secret-key-32-chars-min
-FRONTEND_URL=http://localhost:3000
+JWT_SECRET_KEY=
+FRONTEND_URL=
 ```
 
 ### Installation Steps

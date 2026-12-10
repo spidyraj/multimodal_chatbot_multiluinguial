@@ -24,7 +24,7 @@ class RAGService:
         self.pc = Pinecone(api_key=pinecone_api_key)
         self.index_name = index_name
         self.embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-        self.llm = ChatGroq(model_name="llama-3.3-70b-versatile", groq_api_key=groq_api_key)
+        self.llm = ChatGroq(model_name=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), groq_api_key=groq_api_key)
         self.tool_dispatcher = ToolDispatcher(groq_api_key=groq_api_key)
         self.orchestrator = None
         try:

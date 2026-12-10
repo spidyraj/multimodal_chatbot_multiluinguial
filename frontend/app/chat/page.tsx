@@ -189,9 +189,9 @@ export default function ChatPage() {
     try {
       const cRes = await fetch(`${cleanApiUrl()}/conversations/`, { headers: authHeaders() });
       if (cRes.ok) {
-        const cData = await cRes.json();
+        const cData: ConversationItem[] = await cRes.json();
         setAllConversations(cData);
-        setPinnedConversations(cData.filter((c: any) => c.is_pinned));
+        setPinnedConversations(cData.filter((c) => c.is_pinned));
         convsLoaded = true;
       }
     } catch {
@@ -214,7 +214,7 @@ export default function ChatPage() {
 
     if (!convsLoaded) {
       const savedConvs = localStorage.getItem('vault_user_conversations');
-      let cData: any[] = [];
+      let cData: ConversationItem[] = [];
       if (savedConvs) {
         try {
           cData = JSON.parse(savedConvs);
@@ -492,11 +492,30 @@ export default function ChatPage() {
 
   // Speech Dictation
   const startListening = () => {
-    if (!('webkitSpeechRecognition' in window) && !('speechRecognition' in window)) {
+    type SpeechRecognitionResultEvent = {
+      results: { [index: number]: { [index: number]: { transcript: string } } };
+    };
+    type SpeechRecognitionInstance = {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      onstart: (() => void) | null;
+      onend: (() => void) | null;
+      onerror: (() => void) | null;
+      onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+      start: () => void;
+    };
+    type SpeechRecognitionWindow = Window & {
+      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+      speechRecognition?: new () => SpeechRecognitionInstance;
+    };
+
+    const speechWindow = window as SpeechRecognitionWindow;
+    const SR = speechWindow.webkitSpeechRecognition || speechWindow.speechRecognition;
+    if (!SR) {
       alert('Speech recognition is not supported in this browser.');
       return;
     }
-    const SR = (window as any).webkitSpeechRecognition || (window as any).speechRecognition;
     const recognition = new SR();
     recognition.lang = language === 'Hindi' ? 'hi-IN' : 'en-US';
     recognition.continuous = false;
@@ -504,7 +523,7 @@ export default function ChatPage() {
     recognition.onstart = () => setIsListening(true);
     recognition.onend = () => setIsListening(false);
     recognition.onerror = () => setIsListening(false);
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event) => {
       setInput(event.results[0][0].transcript);
     };
     recognition.start();

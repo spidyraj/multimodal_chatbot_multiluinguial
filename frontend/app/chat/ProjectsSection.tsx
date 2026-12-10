@@ -890,7 +890,7 @@ export default function ProjectsSection({
                       <button
                         key={cat}
                         type="button"
-                        onClick={() => setFaceCategory(cat as any)}
+                        onClick={() => setFaceCategory(cat)}
                         className={`text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full transition-all border ${
                           faceCategory === cat
                             ? `${previewColor.bg} ${previewColor.border} ${previewColor.text} border`

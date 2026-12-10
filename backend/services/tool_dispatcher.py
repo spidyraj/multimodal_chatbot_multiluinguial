@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from typing import Dict, Any, Optional, Tuple
 from langchain_groq import ChatGroq
@@ -42,7 +43,7 @@ Respond ONLY with a JSON object in this exact schema, with no markdown backticks
 }}"""
 
     def __init__(self, groq_api_key: str):
-        self.llm = ChatGroq(model_name="llama-3.3-70b-versatile", groq_api_key=groq_api_key, temperature=0.1)
+        self.llm = ChatGroq(model_name=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), groq_api_key=groq_api_key, temperature=0.1)
         self.classifier_chain = (
             ChatPromptTemplate.from_template(self.TOOL_DETECTION_PROMPT)
             | self.llm

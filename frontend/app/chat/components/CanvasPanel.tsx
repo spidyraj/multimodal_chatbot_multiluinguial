@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   X, Play, Copy, Check, Download, FileText, Code2,
-  Table, Sparkles, Loader2, Terminal, ExternalLink
+  Table, Loader2, Terminal
 } from 'lucide-react';
 
 export interface CanvasArtifact {
@@ -85,10 +85,10 @@ export default function CanvasPanel({
           status: 'error',
         });
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       setExecutionResult({
         stdout: '',
-        stderr: e.message || 'Network error reaching execution sandbox.',
+        stderr: e instanceof Error ? e.message : 'Network error reaching execution sandbox.',
         duration_ms: 0,
         status: 'network_error',
       });

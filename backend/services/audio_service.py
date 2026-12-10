@@ -16,7 +16,7 @@ from collections import OrderedDict
 class AudioService:
     def __init__(self, api_key: str):
         self.api_key = api_key
-        self.llm = ChatGroq(model_name="llama-3.3-70b-versatile", groq_api_key=api_key)
+        self.llm = ChatGroq(model_name=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), groq_api_key=api_key)
         self.embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
         # In-memory session store bounded to max 100 sessions to prevent memory leaks
         self.sessions: OrderedDict = OrderedDict()

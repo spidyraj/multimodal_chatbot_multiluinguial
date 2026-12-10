@@ -74,7 +74,7 @@ export function parseCanvasArtifact(content: string): CanvasArtifact | null {
   const match = content.match(/<<<CANVAS:type="([^"]+)"(?:\s+title="([^"]+)")?(?:\s+language="([^"]+)")?>>>([\s\S]*?)<<<END_CANVAS>>>/);
   if (!match) return null;
   return {
-    type: (match[1] as any) || 'code',
+    type: (match[1] as CanvasArtifact['type']) || 'code',
     title: match[2] || 'Canvas Artifact',
     language: match[3] || 'python',
     content: match[4]?.trim() || '',

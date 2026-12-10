@@ -2,7 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   Shield, Plus, FolderKanban, Search, SlidersHorizontal, Palette,
-  Sparkles, MessageSquare, Settings, X, ArrowLeft, ArrowRight, Check
+  Sparkles, MessageSquare, Settings, X, ArrowLeft, ArrowRight, Check,
+  type LucideIcon
 } from 'lucide-react';
 
 export type TourStep = {
@@ -12,7 +13,7 @@ export type TourStep = {
   subtitle: string;
   description: string;
   badge: string;
-  icon: any;
+  icon: LucideIcon;
   color: string;
   position: 'right' | 'bottom' | 'top' | 'left';
   requiredTab?: 'chat' | 'projects' | 'audio';
@@ -208,7 +209,7 @@ export default function WalkthroughModal({
   const cardWidth = 420;
   const cardHeight = 340;
 
-  let popoverStyle: React.CSSProperties = {
+  const popoverStyle: React.CSSProperties = {
     position: 'fixed',
     zIndex: 9999,
     width: `${cardWidth}px`,
