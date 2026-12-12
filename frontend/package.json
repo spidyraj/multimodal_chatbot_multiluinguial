@@ -9,10 +9,18 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/three": "^0.187.0",
+    "katex": "^0.19.1",
     "lucide-react": "^1.0.0",
     "next": "14.2.35",
     "react": "^18",
-    "react-dom": "^18"
+    "react-dom": "^18",
+    "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^20",

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Form
 from typing import List
-from models.request_models import ChatRequest
+from models.request_models import ChatRequest, ChatResumeRequest
 from sqlalchemy.orm import Session
 from db.session import get_db
 from db.models import User, Conversation, Message
@@ -67,17 +67,43 @@ async def chat(
     history = [tuple(msg) for msg in (request.chat_history or [])]
     chat_mode = getattr(request, "mode", "natural") or "natural"
     req_lang = getattr(request, "language", language) or language
+    approval_mode = getattr(request, "approval_mode", "auto") or "auto"
     try:
         response = rag_service.get_response(
             question=request.question,
             chat_history=history,
             user_id=current_user.id,
             language=req_lang,
-            mode=chat_mode
+            custom_instructions=request.custom_instructions,
+            mode=chat_mode,
+            approval_mode=approval_mode,
         )
-        # Persist to PostgreSQL
+        # Persist to PostgreSQL (only final responses, not pending approvals)
+        if not response.get("requires_approval"):
+            conv = get_or_create_conversation(db, current_user, source="document")
+            save_message(db, conv.id, "user", request.question)
+            save_message(db, conv.id, "bot", response["answer"])
+        return response
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/chat/resume")
+async def chat_resume(
+    request: ChatResumeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Resume a paused Custom-mode LangGraph tool generation after user picks options/approves."""
+    if rag_service.orchestrator is None:
+        raise HTTPException(status_code=400, detail="LangGraph orchestrator is not active.")
+    try:
+        response = rag_service.orchestrator.resume(
+            thread_id=request.thread_id,
+            approved=request.approved,
+            custom_instruction=request.custom_instruction,
+        )
         conv = get_or_create_conversation(db, current_user, source="document")
-        save_message(db, conv.id, "user", request.question)
         save_message(db, conv.id, "bot", response["answer"])
         return response
     except Exception as e:

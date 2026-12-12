@@ -70,10 +70,8 @@ export default function SettingsModal({
           </label>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { id: 'neon', name: 'Cyber Neon', desc: 'Holographic futuristic cyan & purple glow', icon: '⚡' },
-              { id: 'roblox', name: 'Roblox Blox', desc: 'Blocky gaming theme with bold 3D button feel', icon: '🎮' },
+              { id: 'default', name: 'Studio Default', desc: 'Sober, soft production-grade slate workspace', icon: '✨' },
               { id: 'minecraft', name: 'Pixel 8-Bit', desc: 'Retro pixelated borders and gaming font', icon: '🧱' },
-              { id: 'glass', name: 'Obsidian Glass', desc: 'Sleek frosted glassmorphism and blur', icon: '💎' },
             ].map((th) => (
               <button
                 key={th.id}

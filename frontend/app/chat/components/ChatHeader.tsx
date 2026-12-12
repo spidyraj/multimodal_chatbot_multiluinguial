@@ -1,45 +1,41 @@
 "use client";
 import React, { useState } from 'react';
 import {
-  MessageSquare, Headphones, Palette, ChevronDown, Check,
-  Sparkles, Download, Share2, Trash2, Menu, Code2
+  MessageSquare, Headphones, Gamepad2, Sparkles,
+  Download, Share2, Trash2, Menu, Volume2, VolumeX, Dices
 } from 'lucide-react';
 import { AppTheme } from '../types/chat';
+import { McSoundPack } from '../utils/minecraftSounds';
 
 interface ChatHeaderProps {
   activeTab: 'chat' | 'audio';
   chatMode?: 'natural' | 'document';
-  setChatMode?: (mode: 'natural' | 'document') => void;
   appTheme: AppTheme;
   cycleTheme: () => void;
-  selectTheme: (theme: AppTheme) => void;
-  onOpenWalkthrough: () => void;
+  mcSoundPack?: McSoundPack;
+  onCycleMcSound?: () => void;
+  onOpenMcGames?: () => void;
   onOpenMobileSidebar: () => void;
   hasMessages: boolean;
   onDownload: (fmt: 'txt' | 'json' | 'doc') => void;
   onShare: (platform: 'whatsapp' | 'gmail') => void;
   onClearChat: () => void;
-  onToggleCanvas?: () => void;
-  isCanvasOpen?: boolean;
 }
 
 export default function ChatHeader({
   activeTab,
   chatMode = 'natural',
-  setChatMode,
   appTheme,
   cycleTheme,
-  selectTheme,
-  onOpenWalkthrough,
+  mcSoundPack = 'classic',
+  onCycleMcSound,
+  onOpenMcGames,
   onOpenMobileSidebar,
   hasMessages,
   onDownload,
   onShare,
   onClearChat,
-  onToggleCanvas,
-  isCanvasOpen,
 }: ChatHeaderProps) {
-  const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
 
@@ -64,37 +60,9 @@ export default function ChatHeader({
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold tracking-tight text-white leading-tight truncate">
               {activeTab === 'chat'
-                ? chatMode === 'document' ? 'Document RAG Chat' : 'Natural AI Chat'
+                ? chatMode === 'document' ? 'Document RAG Chat' : 'General AI Chat'
                 : 'Audio Intelligence Chat'}
             </h2>
-
-            {/* Chat Mode Switcher Pills (when in Chat tab) */}
-            {activeTab === 'chat' && setChatMode && (
-              <div className="hidden sm:flex items-center bg-zinc-900 border border-zinc-700/80 rounded-lg p-0.5 text-[11px] font-semibold">
-                <button
-                  onClick={() => setChatMode('natural')}
-                  className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
-                    chatMode === 'natural'
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                  title="Open conversational assistant with tool and code execution"
-                >
-                  💬 Natural
-                </button>
-                <button
-                  onClick={() => setChatMode('document')}
-                  className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
-                    chatMode === 'document'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                  title="Strict document grounding: only answers from indexed documents"
-                >
-                  📄 Doc RAG
-                </button>
-              </div>
-            )}
           </div>
 
           <p className="text-[11px] text-zinc-400 font-medium truncate hidden sm:block">
@@ -107,94 +75,48 @@ export default function ChatHeader({
         </div>
       </div>
 
-      {/* Center Theme HUD Indicators */}
-      {appTheme === 'minecraft' && (
-        <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 bg-[#100e0c] border-2 border-[#585046] shadow-[2px_2px_0_#000] text-xs">
-          <span className="pixel-hud-hearts text-sm" title="8-Bit Player Health">❤❤❤❤❤</span>
-          <span className="pixel-hud-badge" title="Experience Level">LVL 30</span>
-        </div>
-      )}
-      {appTheme === 'roblox' && (
-        <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-[#161c28] border-2 border-[#00a2ff] rounded-full text-xs font-bold text-sky-400 shadow-md">
-          <span>🎮 BLOX STUDIO</span>
-        </div>
-      )}
-      {appTheme === 'neon' && (
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-cyan-950/40 border border-cyan-500/50 text-[10px] text-cyan-300 font-mono shadow-[0_0_10px_rgba(6,182,212,0.2)]">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-          <span>CYBER.HUD // ARMORED</span>
-        </div>
-      )}
-
       {/* Action Toolbar */}
       <div className="flex items-center gap-2">
-        {/* Interactive Canvas Button */}
-        {onToggleCanvas && (
-          <button
-            onClick={onToggleCanvas}
-            className={`flex items-center gap-1.5 px-3 py-1.5 md:px-3.5 md:py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-              isCanvasOpen
-                ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300 shadow-[0_0_15px_rgba(34,211,238,0.3)]'
-                : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:text-white hover:border-cyan-500/60'
-            }`}
-            title="Open Interactive Canvas Workspace"
-          >
-            <Code2 size={14} className="text-cyan-400" />
-            <span className="hidden sm:inline">Canvas</span>
-          </button>
+        {/* Minecraft Sound & Mini-Games Controls (visible in Minecraft theme) */}
+        {appTheme === 'minecraft' && (
+          <>
+            {onCycleMcSound && (
+              <button
+                onClick={onCycleMcSound}
+                data-mc-sound="custom"
+                title={`Minecraft Sound: ${mcSoundPack.toUpperCase()} (click to switch)`}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-500/50 bg-emerald-950/60 text-emerald-300 hover:text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+              >
+                {mcSoundPack === 'off' ? <VolumeX size={15} className="text-rose-400" /> : <Volume2 size={15} />}
+                <span className="hidden sm:inline uppercase text-[10px] font-mono">{mcSoundPack}</span>
+              </button>
+            )}
+            {onOpenMcGames && (
+              <button
+                onClick={onOpenMcGames}
+                title="Open Minecraft Mini-Games (Tic-Tac-Toe, Block Miner, Memory)"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-500/60 bg-amber-950/50 text-amber-300 hover:text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+              >
+                <Dices size={15} />
+                <span className="hidden sm:inline">Games</span>
+              </button>
+            )}
+          </>
         )}
 
-        {/* 1-Click Theme Switcher */}
-
-        <div id="tour-theme-switcher" className="relative flex items-center" data-dropdown-container="true">
-          <button
-            onClick={cycleTheme}
-            title="1-Click Theme Switcher: Cyber Neon ➔ Roblox Blox ➔ Minecraft Pixel ➔ Obsidian Glass"
-            className="flex items-center gap-2 px-3 py-1.5 md:px-3.5 md:py-2 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-xs font-bold text-zinc-100 hover:text-white hover:border-cyan-500 hover:shadow-[0_0_15px_-3px_rgba(6,182,212,0.4)] transition-all active:scale-95 cursor-pointer shadow-md"
-          >
-            <Palette size={15} className="text-cyan-400" />
-            <span className="hidden sm:inline">
-              {appTheme === 'neon' ? '⚡ Cyber Neon' : appTheme === 'roblox' ? '🎮 Roblox Blox' : appTheme === 'minecraft' ? '🧱 Pixel Theme' : '💎 Obsidian Glass'}
-            </span>
-          </button>
-
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowThemeMenu(p => !p);
-            }}
-            title="Choose theme from list"
-            className="p-1.5 md:p-2 ml-1 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500 transition-all cursor-pointer active:scale-95"
-          >
-            <ChevronDown size={14} />
-          </button>
-
-          {showThemeMenu && (
-            <div className="absolute right-0 top-11 bg-[#16171d] border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[190px] text-xs animate-in fade-in zoom-in-95 duration-100">
-              <button onClick={() => { selectTheme('neon'); setShowThemeMenu(false); }} className="w-full text-left px-4 py-2.5 hover:bg-zinc-800 flex items-center justify-between font-semibold cursor-pointer text-zinc-200">
-                <span>⚡ Cyber Neon</span>{appTheme === 'neon' && <Check size={14} className="text-cyan-400" />}
-              </button>
-              <button onClick={() => { selectTheme('roblox'); setShowThemeMenu(false); }} className="w-full text-left px-4 py-2.5 hover:bg-zinc-800 flex items-center justify-between font-semibold cursor-pointer text-zinc-200">
-                <span>🎮 Roblox Blox</span>{appTheme === 'roblox' && <Check size={14} className="text-amber-400" />}
-              </button>
-              <button onClick={() => { selectTheme('minecraft'); setShowThemeMenu(false); }} className="w-full text-left px-4 py-2.5 hover:bg-zinc-800 flex items-center justify-between font-semibold cursor-pointer text-zinc-200">
-                <span>🧱 Minecraft Pixel</span>{appTheme === 'minecraft' && <Check size={14} className="text-emerald-400" />}
-              </button>
-              <button onClick={() => { selectTheme('glass'); setShowThemeMenu(false); }} className="w-full text-left px-4 py-2.5 hover:bg-zinc-800 flex items-center justify-between font-semibold cursor-pointer text-zinc-200">
-                <span>💎 Obsidian Glass</span>{appTheme === 'glass' && <Check size={14} className="text-purple-400" />}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Tour Button */}
+        {/* Icon-Only Minecraft Theme Toggle */}
         <button
-          onClick={onOpenWalkthrough}
-          className="flex items-center gap-1.5 px-3 py-1.5 md:px-3.5 md:py-2 rounded-xl bg-gradient-to-r from-purple-900/50 to-indigo-900/50 border border-purple-500/50 text-purple-200 hover:text-white hover:border-purple-400 hover:shadow-[0_0_15px_-3px_rgba(168,85,247,0.4)] transition-all text-xs font-bold active:scale-95 cursor-pointer shadow-md"
-          title="Start Application Walkthrough"
+          id="tour-theme-switcher"
+          onClick={cycleTheme}
+          title={appTheme === 'minecraft' ? 'Switch to Studio Default' : 'Switch to Minecraft Pixel'}
+          aria-label="Toggle Minecraft theme"
+          className={`p-2 rounded-xl border transition-all active:scale-95 cursor-pointer ${
+            appTheme === 'minecraft'
+              ? 'bg-emerald-950/60 border-emerald-500/70 text-emerald-300 shadow-sm'
+              : 'bg-zinc-900/90 border-zinc-700/80 text-zinc-300 hover:text-white hover:border-emerald-500/60'
+          }`}
         >
-          <Sparkles size={14} className="text-amber-300" />
-          <span className="hidden sm:inline">Tour &amp; Guide</span>
+          {appTheme === 'minecraft' ? <Sparkles size={16} className="text-indigo-300" /> : <Gamepad2 size={16} className="text-emerald-400" />}
         </button>
 
         {hasMessages && (

@@ -140,7 +140,8 @@ class RAGService:
         language: str = "English",
         namespace: str = None,
         custom_instructions: str = None,
-        mode: str = "natural"
+        mode: str = "natural",
+        approval_mode: str = "auto",
     ):
         if self.orchestrator is not None:
             return self.orchestrator.run(
@@ -151,6 +152,7 @@ class RAGService:
                 namespace=namespace,
                 custom_instructions=custom_instructions,
                 mode=mode,
+                approval_mode=approval_mode,
             )
 
         # Fallback linear pipeline if LangGraph is not installed

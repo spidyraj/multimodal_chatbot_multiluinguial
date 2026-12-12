@@ -13,8 +13,36 @@ interface VoxelMotionEffectProps {
  * - Roblox Theme: Renders 3D Stud Bricks with iconic circular studs pegs and smooth bouncy physics.
  */
 export default function VoxelMotionEffect({ theme }: VoxelMotionEffectProps) {
-  if (theme !== 'roblox' && theme !== 'minecraft') {
-    return null;
+  if (theme !== 'minecraft') {
+    return (
+      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 select-none">
+        {/* Ambient drifting shapes in overall chat background */}
+        <div
+          className="absolute w-72 h-72 rounded-full bg-indigo-500/[0.06] blur-3xl"
+          style={{ top: '8%', left: '8%', animation: 'chatDriftSlow 18s ease-in-out infinite' }}
+        />
+        <div
+          className="absolute w-80 h-80 rounded-full bg-cyan-500/[0.05] blur-3xl"
+          style={{ bottom: '12%', right: '10%', animation: 'chatDriftReverse 22s ease-in-out infinite' }}
+        />
+        <div
+          className="absolute w-14 h-14 rounded-2xl border border-indigo-400/15 bg-indigo-500/[0.04]"
+          style={{ top: '20%', right: '18%', animation: 'chatDriftSlow 15s ease-in-out infinite 1s' }}
+        />
+        <div
+          className="absolute w-10 h-10 rounded-full border border-cyan-400/15 bg-cyan-500/[0.04]"
+          style={{ top: '62%', left: '14%', animation: 'chatDriftReverse 17s ease-in-out infinite 0.5s' }}
+        />
+        <div
+          className="absolute w-8 h-8 rotate-45 rounded-lg border border-sky-400/15 bg-sky-500/[0.03]"
+          style={{ top: '42%', left: '48%', animation: 'chatDriftSlow 20s ease-in-out infinite 2s' }}
+        />
+        <div
+          className="absolute w-12 h-12 rounded-xl border border-purple-400/15 bg-purple-500/[0.03]"
+          style={{ bottom: '22%', left: '30%', animation: 'chatDriftReverse 19s ease-in-out infinite 1.5s' }}
+        />
+      </div>
+    );
   }
 
   // Pixel Theme Sprites (Minecraft / 8-Bit Retro)
@@ -37,7 +65,7 @@ export default function VoxelMotionEffect({ theme }: VoxelMotionEffectProps) {
           style={{
             top: '12%',
             left: '6%',
-            animation: 'pixelBob 4s steps(4) infinite alternate',
+            animation: 'pixelDrift 14s steps(12) infinite',
           }}
         >
           <svg width="40" height="36" viewBox="0 0 10 9" fill="none" style={{ imageRendering: 'pixelated' }}>
@@ -63,7 +91,7 @@ export default function VoxelMotionEffect({ theme }: VoxelMotionEffectProps) {
           style={{
             top: '22%',
             right: '10%',
-            animation: 'pixelBob 5s steps(5) infinite alternate 1s',
+            animation: 'pixelDrift 17s steps(14) infinite reverse 1s',
           }}
         >
           <svg width="44" height="44" viewBox="0 0 16 16" fill="none" style={{ imageRendering: 'pixelated' }}>
@@ -91,7 +119,7 @@ export default function VoxelMotionEffect({ theme }: VoxelMotionEffectProps) {
           style={{
             top: '60%',
             left: '12%',
-            animation: 'pixelBob 6s steps(6) infinite alternate 0.5s',
+            animation: 'pixelDrift 19s steps(14) infinite 0.5s',
           }}
         >
           <svg width="48" height="48" viewBox="0 0 8 8" fill="none" style={{ imageRendering: 'pixelated' }}>
@@ -110,7 +138,7 @@ export default function VoxelMotionEffect({ theme }: VoxelMotionEffectProps) {
           style={{
             top: '72%',
             right: '15%',
-            animation: 'pixelBob 4.5s steps(4) infinite alternate 1.5s',
+            animation: 'pixelDrift 16s steps(12) infinite reverse 1.5s',
           }}
         >
           <svg width="40" height="40" viewBox="0 0 12 12" fill="none" style={{ imageRendering: 'pixelated' }}>

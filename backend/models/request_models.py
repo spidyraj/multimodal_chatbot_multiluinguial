@@ -6,6 +6,15 @@ class ChatRequest(BaseModel):
     chat_history: Optional[List[List[str]]] = []
     mode: Optional[str] = "natural"  # "natural" or "document"
     language: Optional[str] = "English"
+    custom_instructions: Optional[str] = None
+    approval_mode: Optional[str] = "auto"  # "auto" or "custom"
+
+
+class ChatResumeRequest(BaseModel):
+    thread_id: str
+    approved: bool = True
+    custom_instruction: Optional[str] = None
+    language: Optional[str] = "English"
 
 
 class YouTubeChatRequest(BaseModel):

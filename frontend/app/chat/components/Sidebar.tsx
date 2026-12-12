@@ -3,11 +3,11 @@ import React, { useState } from 'react';
 import {
   MessageSquare, FolderKanban, Headphones, Pin, PinOff,
   ChevronDown, Plus, X, Search, Sparkles, MoreVertical,
-  Edit3, Filter, Settings, Palette, Check, LogOut, Trash2
+  Edit3, Filter, Settings, Check, LogOut, Trash2, Wand2, Wrench
 } from 'lucide-react';
 import CyberVaultLogo from './CyberVaultLogo';
 import { getMaterialFace, getMaterialColor, ProjectItem } from '../ProjectsSection';
-import { ConversationItem, AppTheme } from '../types/chat';
+import { ConversationItem } from '../types/chat';
 
 interface SidebarProps {
   sidebarWidth: number;
@@ -15,8 +15,13 @@ interface SidebarProps {
   setIsResizing: (resizing: boolean) => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: (open: boolean) => void;
-  activeTab: 'chat' | 'projects' | 'audio';
-  setActiveTab: (tab: 'chat' | 'projects' | 'audio') => void;
+  activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility';
+  setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility') => void;
+  utilityCategory?: 'all' | 'compression' | 'images' | 'security' | 'data' | 'convert' | 'organize' | 'edit';
+  onSelectUtilityCategory?: (cat: 'all' | 'compression' | 'images' | 'security' | 'data' | 'convert' | 'organize' | 'edit') => void;
+  skillsCount?: number;
+  chatMode?: 'natural' | 'document';
+  setChatMode?: (mode: 'natural' | 'document') => void;
   selectedProjectId: number | null;
   setSelectedProjectId: (id: number | null) => void;
   allProjects: ProjectItem[];
@@ -34,12 +39,8 @@ interface SidebarProps {
   onDeleteConversation: (id: number) => void;
   onAssignProject: (conv: ConversationItem) => void;
   onOpenSettings: () => void;
-  onOpenWalkthrough: () => void;
-  cycleTheme: () => void;
-  appTheme: AppTheme;
   username: string;
   language: 'English' | 'Hindi';
-  setLanguage: (lang: 'English' | 'Hindi') => void;
   onLogout: () => void;
 }
 
@@ -50,6 +51,11 @@ export default function Sidebar({
   setMobileSidebarOpen,
   activeTab,
   setActiveTab,
+  utilityCategory = 'all',
+  onSelectUtilityCategory,
+  skillsCount = 0,
+  chatMode = 'natural',
+  setChatMode,
   selectedProjectId,
   setSelectedProjectId,
   allProjects,
@@ -67,12 +73,8 @@ export default function Sidebar({
   onDeleteConversation,
   onAssignProject,
   onOpenSettings,
-  onOpenWalkthrough,
-  cycleTheme,
-  appTheme,
   username,
   language,
-  setLanguage,
   onLogout,
 }: SidebarProps) {
   const [isPinnedOpen, setIsPinnedOpen] = useState(true);
@@ -91,11 +93,10 @@ export default function Sidebar({
 
       {/* SIDEBAR (Responsive drawer on mobile, flexible panel on desktop) */}
       <aside
-        className={`glass-panel text-zinc-200 flex flex-col p-4 border-r border-[#26262a] shrink-0 h-screen select-none transition-all duration-300 ease-in-out ${
-          mobileSidebarOpen
-            ? 'fixed inset-y-0 left-0 z-50 w-[310px] max-w-[85vw] shadow-2xl flex'
-            : 'hidden md:flex relative z-20'
-        }`}
+        className={`glass-panel text-zinc-200 flex flex-col p-4 border-r border-[#26262a] shrink-0 h-screen select-none transition-all duration-300 ease-in-out ${mobileSidebarOpen
+          ? 'fixed inset-y-0 left-0 z-50 w-[310px] max-w-[85vw] shadow-2xl flex'
+          : 'hidden md:flex relative z-20'
+          }`}
         style={{ width: mobileSidebarOpen ? undefined : `${sidebarWidth}px` }}
       >
         {/* Branding & Enhanced Cyber Vault Logo */}
@@ -156,16 +157,32 @@ export default function Sidebar({
           <button
             onClick={() => {
               setActiveTab('chat');
+              setChatMode?.('natural');
               setSelectedProjectId(null);
               setMobileSidebarOpen(false);
             }}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${
-              activeTab === 'chat'
-                ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
-            }`}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'chat' && chatMode === 'natural'
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
           >
-            <MessageSquare size={18} className={activeTab === 'chat' ? 'text-indigo-400' : 'text-zinc-500'} />
+            <Sparkles size={18} className={activeTab === 'chat' && chatMode === 'natural' ? 'text-cyan-400' : 'text-zinc-500'} />
+            <span>General Chat</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('chat');
+              setChatMode?.('document');
+              setSelectedProjectId(null);
+              setMobileSidebarOpen(false);
+            }}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'chat' && chatMode === 'document'
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
+          >
+            <MessageSquare size={18} className={activeTab === 'chat' && chatMode === 'document' ? 'text-indigo-400' : 'text-zinc-500'} />
             <span>Document Chat</span>
           </button>
 
@@ -175,11 +192,10 @@ export default function Sidebar({
               setSelectedProjectId(null);
               setMobileSidebarOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${
-              activeTab === 'projects' && !selectedProjectId
-                ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
-            }`}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'projects' && !selectedProjectId
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
           >
             <div className="flex items-center gap-3">
               <FolderKanban size={18} className={activeTab === 'projects' ? 'text-purple-400' : 'text-zinc-500'} />
@@ -198,15 +214,85 @@ export default function Sidebar({
               setSelectedProjectId(null);
               setMobileSidebarOpen(false);
             }}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${
-              activeTab === 'audio'
-                ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
-            }`}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'audio'
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
           >
             <Headphones size={18} className={activeTab === 'audio' ? 'text-cyan-400' : 'text-zinc-500'} />
             <span>Audio Chat</span>
           </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('skills');
+              setSelectedProjectId(null);
+              setMobileSidebarOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'skills'
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
+          >
+            <div className="flex items-center gap-3">
+              <Wand2 size={18} className={activeTab === 'skills' ? 'text-indigo-400' : 'text-zinc-500'} />
+              <span>Skills</span>
+            </div>
+            {skillsCount > 0 && (
+              <span className="text-xs text-zinc-300 font-mono bg-zinc-900 px-2.5 py-0.5 rounded-full border border-zinc-800 font-bold">
+                {skillsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('utility');
+              setSelectedProjectId(null);
+              setMobileSidebarOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'utility'
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
+          >
+            <div className="flex items-center gap-3">
+              <Wrench size={18} className={activeTab === 'utility' ? 'text-rose-400' : 'text-zinc-500'} />
+              <span>Utility</span>
+            </div>
+            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 font-bold">
+              PDF
+            </span>
+          </button>
+
+          {activeTab === 'utility' && onSelectUtilityCategory && (
+            <div className="pl-6 pr-1 pt-1 pb-1 space-y-1">
+              {([
+                ['compression', 'Compression (Img / PDF / Doc)'],
+                ['images', 'Image Tools (Convert / Crop)'],
+                ['security', 'PDF Security (Lock / Redact)'],
+                ['data', 'Data & ZIP (CSV / Excel / JSON)'],
+                ['organize', 'PDF Organize (Merge / Split)'],
+                ['convert', 'Convert (PDF / DOCX / Img)'],
+                ['edit', 'Edit PDF (Rotate / Watermark)'],
+              ] as const).map(([catKey, catLabel]) => (
+                <button
+                  key={catKey}
+                  onClick={() => {
+                    onSelectUtilityCategory(catKey);
+                    setMobileSidebarOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    utilityCategory === catKey
+                      ? 'bg-rose-500/15 text-rose-200 border border-rose-500/30'
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60'
+                  }`}
+                >
+                  {catLabel}
+                </button>
+              ))}
+            </div>
+          )}
         </nav>
 
         {/* Scrollable Container: PINNED & RECENT CHATS */}
@@ -247,11 +333,10 @@ export default function Sidebar({
                           setActiveTab('projects');
                           setMobileSidebarOpen(false);
                         }}
-                        className={`group flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl cursor-pointer transition-all border ${
-                          isSelected
-                            ? 'bg-zinc-800 text-white border-zinc-700 shadow-sm'
-                            : 'text-zinc-300 hover:text-white hover:bg-zinc-900/80 border-transparent'
-                        }`}
+                        className={`group flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl cursor-pointer transition-all border ${isSelected
+                          ? 'bg-zinc-800 text-white border-zinc-700 shadow-sm'
+                          : 'text-zinc-300 hover:text-white hover:bg-zinc-900/80 border-transparent'
+                          }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className={`w-8 h-8 rounded-xl ${col.bg} border ${col.border} flex items-center justify-center shrink-0`}>
@@ -381,11 +466,10 @@ export default function Sidebar({
                     setShowChatFilterMenu(p => !p);
                   }}
                   title="Filter chats"
-                  className={`px-3 py-1.5 rounded-xl border transition-all flex items-center gap-2 cursor-pointer active:scale-95 text-xs font-bold ${
-                    chatFilter !== 'all'
-                      ? 'bg-indigo-600/30 border-indigo-500/60 text-indigo-300'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl border transition-all flex items-center gap-2 cursor-pointer active:scale-95 text-xs font-bold ${chatFilter !== 'all'
+                    ? 'bg-indigo-600/30 border-indigo-500/60 text-indigo-300'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                    }`}
                 >
                   <Filter size={14} />
                   <span className="capitalize">{chatFilter === 'all' ? 'Filter' : chatFilter}</span>
@@ -400,9 +484,8 @@ export default function Sidebar({
                           setChatFilter(f);
                           setShowChatFilterMenu(false);
                         }}
-                        className={`w-full text-left px-4 py-2.5 flex items-center justify-between capitalize hover:bg-zinc-800 font-semibold cursor-pointer ${
-                          chatFilter === f ? 'text-indigo-400 font-bold bg-indigo-950/30' : 'text-zinc-300'
-                        }`}
+                        className={`w-full text-left px-4 py-2.5 flex items-center justify-between capitalize hover:bg-zinc-800 font-semibold cursor-pointer ${chatFilter === f ? 'text-indigo-400 font-bold bg-indigo-950/30' : 'text-zinc-300'
+                          }`}
                       >
                         <span>{f === 'all' ? 'All Chats' : f === 'pinned' ? 'Pinned Only' : f === 'general' ? 'General Only' : 'Project Chats'}</span>
                         {chatFilter === f && <Check size={14} />}
@@ -532,47 +615,27 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* Footer: User Profile, Walkthrough, Theme Switcher & Settings */}
-        <div id="tour-sidebar-footer" className="mt-auto pt-3.5 border-t border-zinc-800/80 space-y-3 shrink-0">
-          {/* Quick Tour & Theme Bar */}
-          <div className="flex items-center gap-2 px-1">
-            <button
-              onClick={onOpenWalkthrough}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 bg-gradient-to-r from-purple-900/40 to-indigo-900/40 border border-purple-500/40 hover:border-purple-400 rounded-xl text-sm font-bold text-purple-200 hover:text-white transition-all shadow-sm cursor-pointer active:scale-95"
-              title="Launch Application Tour"
-            >
-              <Sparkles size={15} className="text-amber-300" />
-              <span>Tour</span>
-            </button>
-
-            <button
-              onClick={cycleTheme}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3.5 bg-zinc-900 border border-zinc-800 hover:border-zinc-700 rounded-xl text-sm font-bold text-zinc-200 hover:text-white transition-all cursor-pointer active:scale-95"
-              title="Switch Theme"
-            >
-              <Palette size={15} className="text-cyan-400" />
-              <span className="capitalize truncate">{appTheme}</span>
-            </button>
-          </div>
-
+        {/* Footer: User Profile & Sign Out */}
+        <div id="tour-sidebar-footer" className="mt-auto pt-3.5 border-t border-zinc-800/80 shrink-0">
           <div className="p-3.5 bg-zinc-900/80 rounded-2xl border border-zinc-800 flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
+            <div
+              onClick={onOpenSettings}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpenSettings(); }}
+              title="Open Profile & Language Settings"
+              className="flex items-center gap-3 min-w-0 cursor-pointer hover:opacity-90 transition-opacity"
+            >
               <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-sm font-extrabold text-white shrink-0 shadow-md">
                 {(username || 'U')[0].toUpperCase()}
               </div>
               <div className="min-w-0">
                 <p className="text-[15px] font-bold text-zinc-100 truncate">{username || 'User'}</p>
-                <p className="text-xs text-zinc-400 font-semibold">Free Tier</p>
+                <p className="text-xs text-zinc-400 font-semibold">Free Tier · {language}</p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => setLanguage(language === 'English' ? 'Hindi' : 'English')}
-                className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg text-xs font-bold transition-all border border-zinc-700/60 cursor-pointer"
-              >
-                {language === 'English' ? 'EN' : 'HI'}
-              </button>
               <button
                 onClick={onLogout}
                 title="Sign Out"

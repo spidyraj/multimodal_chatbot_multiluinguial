@@ -56,3 +56,12 @@ These rules govern all tools exposed by the `query-vault-tools` MCP server. Any 
 - **Isolation**: Runs in a non-interactive subprocess with a `1–10` second timeout (default `5s`).
 - **Guardrails**: System/filesystem/network modules (`os`, `subprocess`, `sys`, `shutil`, `socket`, `pty`, `ctypes`, `winreg`), `eval`, `exec`, `__import__`, and write-mode `open()` are blocked.
 - **Output**: Always `print(...)` final results to stdout so they are captured cleanly.
+
+---
+
+## 5. Email Formatting Rules (`write_email`)
+
+- **Subject Line**: Keep concise and action-oriented (<= 60 characters).
+- **Greeting**: Match `tone` (`Dear <Name>,` for formal/apology/follow-up; `Hi <Name>,` for friendly/concise).
+- **Body**: Break into 2–4 short paragraphs; use `bullet_points` for key items, metrics, or action items.
+- **Call to Action & Sign-Off**: End with a clear `call_to_action` and tone-matched sign-off (`Sincerely,`, `Warm regards,`, `Best,`, etc.).

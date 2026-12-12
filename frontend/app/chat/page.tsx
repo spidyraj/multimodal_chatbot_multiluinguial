@@ -13,9 +13,16 @@ import ConversationModals from './components/ConversationModals';
 import SettingsModal from './components/SettingsModal';
 import WalkthroughModal from './components/WalkthroughModal';
 import CanvasPanel, { CanvasArtifact } from './components/CanvasPanel';
+import SkillsSection from './components/SkillsSection';
+import UtilitySection, { UtilityCategory } from './components/UtilitySection';
+import MinecraftGamesModal from './components/MinecraftGamesModal';
+import { McSoundPack, playMcSound } from './utils/minecraftSounds';
 
 // Shared Types
-import { Message, ConversationItem, AppTheme } from './types/chat';
+import { Message, ConversationItem, AppTheme, SkillItem, DEFAULT_SKILLS, AttachedFileItem } from './types/chat';
+
+const SESSION_STORAGE_KEY = 'vault_chat_session_v1';
+const SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 export default function ChatPage() {
   const router = useRouter();
@@ -31,14 +38,29 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chat' | 'audio' | 'projects'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'audio' | 'projects' | 'skills' | 'utility'>('chat');
+  const [utilityCategory, setUtilityCategory] = useState<UtilityCategory>('all');
+  const [customSkills, setCustomSkills] = useState<SkillItem[]>([]);
   const [language, setLanguage] = useState<'English' | 'Hindi'>('English');
   const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void; onresult: unknown } | null>(null);
+  const baseInputRef = useRef<string>('');
+  const [queuedMessages, setQueuedMessages] = useState<string[]>([]);
+  const queuedMessagesRef = useRef<string[]>([]);
+  const [attachedFiles, setAttachedFiles] = useState<AttachedFileItem[]>([]);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const sessionHydratedRef = useRef(false);
+  const restoredFromSessionRef = useRef(false);
+  const prevScopeRef = useRef<{ tab: string; mode: string; projectId: number | null } | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const stopRequestedRef = useRef(false);
   const [username, setUsername] = useState('');
   const [token, setToken] = useState('');
 
-  // Theme: 'neon' | 'roblox' | 'minecraft' | 'glass'
-  const [appTheme, setAppTheme] = useState<AppTheme>('neon');
+  // Theme: 'default' | 'minecraft'
+  const [appTheme, setAppTheme] = useState<AppTheme>('default');
+  const [mcSoundPack, setMcSoundPack] = useState<McSoundPack>('classic');
+  const [showMcGames, setShowMcGames] = useState(false);
 
   // Mode: 'natural' (conversational AI + tools) vs 'document' (strict RAG)
   const [chatMode, setChatMode] = useState<'natural' | 'document'>('natural');
@@ -116,15 +138,57 @@ export default function ChatPage() {
     setToken(storedToken);
     try {
       const payload = JSON.parse(atob(storedToken.split('.')[1]));
+      if (payload.exp && payload.exp * 1000 < Date.now()) {
+        localStorage.removeItem('token');
+        router.push('/login');
+        return;
+      }
       setUsername(payload.sub || payload.username || payload.email || 'User');
+    } catch {
+      localStorage.removeItem('token');
+      router.push('/login');
+      return;
+    }
+
+    const rawTheme = localStorage.getItem('vault_app_theme');
+    const savedTheme: AppTheme = rawTheme === 'minecraft' ? 'minecraft' : 'default';
+    setAppTheme(savedTheme);
+    document.documentElement.setAttribute('data-theme', savedTheme);
+
+    try {
+      const savedSkills = localStorage.getItem('vault_custom_skills');
+      if (savedSkills) {
+        setCustomSkills(JSON.parse(savedSkills));
+      }
     } catch {
       /* ignore */
     }
-
-    const savedTheme = (localStorage.getItem('vault_app_theme') as AppTheme) || 'neon';
-    setAppTheme(savedTheme);
-    document.documentElement.setAttribute('data-theme', savedTheme);
   }, [router]);
+
+  const allSkills: SkillItem[] = [...customSkills, ...DEFAULT_SKILLS];
+
+  const handleAddSkill = (skill: Omit<SkillItem, 'id' | 'isDefault'>) => {
+    const newSkill: SkillItem = {
+      ...skill,
+      id: `custom-${Date.now()}`,
+      isDefault: false,
+    };
+    const updated = [newSkill, ...customSkills];
+    setCustomSkills(updated);
+    localStorage.setItem('vault_custom_skills', JSON.stringify(updated));
+  };
+
+  const handleDeleteSkill = (id: string) => {
+    const updated = customSkills.filter((s) => s.id !== id);
+    setCustomSkills(updated);
+    localStorage.setItem('vault_custom_skills', JSON.stringify(updated));
+  };
+
+  const handleUseSkill = (slug: string) => {
+    setActiveTab('chat');
+    setSelectedProjectId(null);
+    setInput(`/${slug} `);
+  };
 
   // Theme Switcher Handlers
   const selectTheme = (th: AppTheme) => {
@@ -134,15 +198,125 @@ export default function ChatPage() {
   };
 
   const cycleTheme = () => {
-    const themes: AppTheme[] = ['neon', 'roblox', 'minecraft', 'glass'];
+    const themes: AppTheme[] = ['default', 'minecraft'];
     const nextIdx = (themes.indexOf(appTheme) + 1) % themes.length;
     selectTheme(themes[nextIdx]);
   };
+
+  const handleChangeMcSoundPack = (pack: McSoundPack) => {
+    setMcSoundPack(pack);
+    try {
+      localStorage.setItem('vault_mc_sound_pack', pack);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const cycleMcSoundPack = () => {
+    const packs: McSoundPack[] = ['classic', 'retro', 'xp', 'off'];
+    const next = packs[(packs.indexOf(mcSoundPack) + 1) % packs.length];
+    handleChangeMcSoundPack(next);
+    if (next !== 'off') playMcSound(next, 'xp');
+  };
+
+  // Load saved Minecraft sound pack & play game click sounds when in Minecraft theme
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('vault_mc_sound_pack') as McSoundPack | null;
+      if (saved && ['classic', 'retro', 'xp', 'off'].includes(saved)) {
+        setMcSoundPack(saved);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (appTheme !== 'minecraft' || mcSoundPack === 'off') return;
+    const handleGlobalClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const interactive = target?.closest('button, a, [role="button"]');
+      if (!interactive) return;
+      if (interactive.getAttribute('data-mc-sound') === 'custom') return;
+      playMcSound(mcSoundPack, 'click');
+    };
+    document.addEventListener('click', handleGlobalClick, true);
+    return () => document.removeEventListener('click', handleGlobalClick, true);
+  }, [appTheme, mcSoundPack]);
+
+  // Restore chat session from sessionStorage (if within TTL)
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.expiresAt === 'number' && Date.now() < parsed.expiresAt) {
+          if (Array.isArray(parsed.ragMessages) && parsed.ragMessages.length > 0) {
+            setRagMessages(parsed.ragMessages);
+            restoredFromSessionRef.current = true;
+          }
+          if (Array.isArray(parsed.audioMessages) && parsed.audioMessages.length > 0) {
+            setAudioMessages(parsed.audioMessages);
+            restoredFromSessionRef.current = true;
+          }
+          if (parsed.activeTab) setActiveTab(parsed.activeTab);
+          if (parsed.chatMode) setChatMode(parsed.chatMode);
+          if (typeof parsed.input === 'string') setInput(parsed.input);
+          if (Array.isArray(parsed.attachedFiles)) setAttachedFiles(parsed.attachedFiles);
+          if (Array.isArray(parsed.queuedMessages)) {
+            queuedMessagesRef.current = parsed.queuedMessages;
+            setQueuedMessages(parsed.queuedMessages);
+          }
+          if (parsed.activeCanvasArtifact) setActiveCanvasArtifact(parsed.activeCanvasArtifact);
+          if (typeof parsed.showCanvas === 'boolean') setShowCanvas(parsed.showCanvas);
+        } else {
+          sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        }
+      }
+    } catch {
+      /* ignore corrupted sessionStorage */
+    } finally {
+      sessionHydratedRef.current = true;
+    }
+  }, []);
+
+  // Persist active chat session to sessionStorage with sliding TTL
+  useEffect(() => {
+    if (!sessionHydratedRef.current) return;
+    try {
+      const payload = {
+        expiresAt: Date.now() + SESSION_TTL_MS,
+        ragMessages,
+        audioMessages,
+        activeTab,
+        chatMode,
+        input,
+        attachedFiles,
+        queuedMessages,
+        activeCanvasArtifact,
+        showCanvas,
+      };
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      /* ignore quota errors */
+    }
+  }, [
+    ragMessages,
+    audioMessages,
+    activeTab,
+    chatMode,
+    input,
+    attachedFiles,
+    queuedMessages,
+    activeCanvasArtifact,
+    showCanvas,
+  ]);
 
   // Fetch History & Projects
   useEffect(() => {
     if (!token) return;
     const fetchHistory = async () => {
+      if (restoredFromSessionRef.current) return;
       try {
         const res = await fetch(`${cleanApiUrl()}/conversations/history?limit=100`, {
           headers: authHeaders(),
@@ -420,43 +594,229 @@ export default function ChatPage() {
     }
   };
 
-  // Chat Execution Handlers
-  const handleSendMessage = async () => {
-    if (!input.trim() || isLoading) return;
-    const userText = input.trim();
-    setInput('');
+  const stopRecognitionCleanly = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.onresult = null;
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+    baseInputRef.current = '';
+    setIsListening(false);
+  };
+
+  const enqueueMessage = (text: string) => {
+    const next = [...queuedMessagesRef.current, text];
+    queuedMessagesRef.current = next;
+    setQueuedMessages(next);
+  };
+
+  const handleRemoveQueued = (index: number) => {
+    const next = queuedMessagesRef.current.filter((_, i) => i !== index);
+    queuedMessagesRef.current = next;
+    setQueuedMessages(next);
+  };
+
+  const handleStopGeneration = () => {
+    stopRequestedRef.current = true;
+    abortControllerRef.current?.abort();
+  };
+
+  const handleFeedback = (msgIdx: number, vote: 'up' | 'down') => {
+    const updater = (prev: Message[]) =>
+      prev.map((m, i) => (i === msgIdx ? { ...m, feedback: m.feedback === vote ? null : vote } : m));
+    if (activeTab === 'chat') {
+      setRagMessages(updater);
+    } else {
+      setAudioMessages(updater);
+    }
+  };
+
+  const handlePreviewAttachment = (file: AttachedFileItem) => {
+    setActiveCanvasArtifact({
+      type: file.previewType,
+      title: file.filename,
+      language: file.language,
+      downloadUrl: file.downloadUrl,
+      content: file.extractedText || file.note || '',
+    });
+    setShowCanvas(true);
+  };
+
+  const handleAttachFiles = async (files: FileList) => {
+    setIsUploadingAttachment(true);
+    try {
+      const uploaded: AttachedFileItem[] = [];
+      for (const file of Array.from(files)) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch(`${cleanApiUrl()}/tools/inspect-file`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: formData,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const item: AttachedFileItem = {
+            id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+            filename: data.filename || file.name,
+            sizeBytes: data.size_bytes ?? file.size,
+            mimeType: data.mime_type || file.type || 'application/octet-stream',
+            previewType: data.preview_type || 'binary',
+            language: data.language,
+            canRead: Boolean(data.can_read),
+            extractedText: data.extracted_text || '',
+            downloadUrl: data.download_url || '',
+            note: data.note || '',
+          };
+          uploaded.push(item);
+        } else {
+          alert(`Could not inspect "${file.name}" (${res.status}).`);
+        }
+      }
+      if (uploaded.length > 0) {
+        setAttachedFiles((prev) => [...prev, ...uploaded]);
+        const unparsed = uploaded.find((u) => !u.canRead);
+        if (unparsed) {
+          handlePreviewAttachment(unparsed);
+        }
+      }
+    } catch {
+      alert('Failed to upload/inspect file in sandbox.');
+    } finally {
+      setIsUploadingAttachment(false);
+    }
+  };
+
+  const handleRemoveAttachment = (id: string) => {
+    setAttachedFiles((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const executeQuery = async (userText: string, attachmentsSnapshot: AttachedFileItem[] = []) => {
     setIsLoading(true);
+    stopRequestedRef.current = false;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     if (activeTab === 'chat') {
-      setRagMessages((prev) => [...prev, { role: 'user', content: userText }]);
+      setRagMessages((prev) => [
+        ...prev,
+        {
+          role: 'user',
+          content: userText,
+          attachments: attachmentsSnapshot.length > 0 ? attachmentsSnapshot : undefined,
+        },
+      ]);
       try {
         const historyTuples = ragMessages.map((m) => [
           m.role === 'user' ? m.content : '',
           m.role === 'bot' ? m.content : '',
         ]);
+
+        let questionToSend = userText;
+        let skillInstructions: string | undefined;
+        const slashCmd = userText.match(/^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/i);
+        if (slashCmd) {
+          const matched = allSkills.find((s) => s.slug.toLowerCase() === slashCmd[1].toLowerCase());
+          if (matched) {
+            skillInstructions = `[Active Skill: /${matched.slug} (${matched.name})]\n${matched.instructions}`;
+            questionToSend = (slashCmd[2] || '').trim() || `Apply the ${matched.name} skill.`;
+          }
+        }
+
+        let attachmentContext: string | undefined;
+        if (attachmentsSnapshot.length > 0) {
+          attachmentContext = attachmentsSnapshot
+            .map((att) =>
+              att.canRead && att.extractedText
+                ? `[Attached File: ${att.filename} (${att.previewType.toUpperCase()})]\n${att.extractedText}`
+                : `[Attached File: ${att.filename} (${att.previewType.toUpperCase()}) — Preview only; ${att.note || 'no text extracted'}]`
+            )
+            .join('\n\n');
+        }
+
+        const combinedCustomInstructions = [skillInstructions, attachmentContext]
+          .filter(Boolean)
+          .join('\n\n') || undefined;
+
         const res = await fetch(`${cleanApiUrl()}/chat`, {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ question: userText, chat_history: historyTuples, language, mode: chatMode }),
+          signal: controller.signal,
+          body: JSON.stringify({
+            question: questionToSend,
+            chat_history: historyTuples,
+            language,
+            mode: chatMode,
+            approval_mode: 'custom',
+            custom_instructions: combinedCustomInstructions,
+          }),
         });
         if (res.ok) {
           const data = await res.json();
+          if (data.requires_approval && data.thread_id) {
+            setRagMessages((prev) => [
+              ...prev,
+              {
+                role: 'bot',
+                content: data.answer,
+                questionForRetry: userText,
+                pendingAction: {
+                  threadId: data.thread_id,
+                  action: data.pending_action?.action || 'tool',
+                  title: data.pending_action?.title || 'Export',
+                  suggestedOptions: data.pending_action?.suggested_options || [],
+                },
+              },
+            ]);
+          } else {
+            setRagMessages((prev) => [
+              ...prev,
+              { role: 'bot', content: data.answer, audioUrl: data.audio_url, questionForRetry: userText },
+            ]);
+            fetchPinnedData();
+          }
+        } else if (res.status === 401) {
+          localStorage.removeItem('token');
           setRagMessages((prev) => [
             ...prev,
-            { role: 'bot', content: data.answer, audioUrl: data.audio_url },
+            { role: 'bot', content: 'Session expired or invalid token. Redirecting to login...' },
           ]);
-          fetchPinnedData();
+          router.push('/login');
         } else {
-          setRagMessages((prev) => [...prev, { role: 'bot', content: 'Error getting answer.' }]);
+          let errMsg = `Error getting answer (${res.status}).`;
+          try {
+            const errData = await res.json();
+            if (errData?.detail) errMsg = `Error (${res.status}): ${errData.detail}`;
+          } catch {
+            /* ignore */
+          }
+          setRagMessages((prev) => [
+            ...prev,
+            { role: 'bot', content: errMsg, questionForRetry: userText },
+          ]);
         }
-      } catch {
-        setRagMessages((prev) => [...prev, { role: 'bot', content: 'Network error connecting to backend.' }]);
-      } finally {
-        setIsLoading(false);
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || stopRequestedRef.current) {
+          setRagMessages((prev) => [
+            ...prev,
+            {
+              role: 'bot',
+              content: 'Generation stopped.',
+              stopped: true,
+              questionForRetry: userText,
+            },
+          ]);
+        } else {
+          setRagMessages((prev) => [
+            ...prev,
+            { role: 'bot', content: 'Network error connecting to backend.', questionForRetry: userText },
+          ]);
+        }
       }
     } else {
       if (!audioSessionId) {
         alert('Please upload an audio file first.');
+        abortControllerRef.current = null;
         setIsLoading(false);
         return;
       }
@@ -465,6 +825,7 @@ export default function ChatPage() {
         const res = await fetch(`${cleanApiUrl()}/audio/chat`, {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
+          signal: controller.signal,
           body: JSON.stringify({
             session_id: audioSessionId,
             question: userText,
@@ -477,23 +838,125 @@ export default function ChatPage() {
           setAudioChatHistory((prev) => [...prev, [userText, data.answer]]);
           setAudioMessages((prev) => [
             ...prev,
-            { role: 'bot', content: data.answer, audioUrl: data.audio_url },
+            { role: 'bot', content: data.answer, audioUrl: data.audio_url, questionForRetry: userText },
           ]);
         } else {
-          setAudioMessages((prev) => [...prev, { role: 'bot', content: 'Error getting audio answer.' }]);
+          setAudioMessages((prev) => [
+            ...prev,
+            { role: 'bot', content: 'Error getting audio answer.', questionForRetry: userText },
+          ]);
         }
-      } catch {
-        setAudioMessages((prev) => [...prev, { role: 'bot', content: 'Network error connecting to audio service.' }]);
-      } finally {
-        setIsLoading(false);
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || stopRequestedRef.current) {
+          setAudioMessages((prev) => [
+            ...prev,
+            {
+              role: 'bot',
+              content: 'Generation stopped.',
+              stopped: true,
+              questionForRetry: userText,
+            },
+          ]);
+        } else {
+          setAudioMessages((prev) => [
+            ...prev,
+            { role: 'bot', content: 'Network error connecting to audio service.', questionForRetry: userText },
+          ]);
+        }
       }
+    }
+
+    abortControllerRef.current = null;
+    if (queuedMessagesRef.current.length > 0) {
+      const [nextQ, ...rest] = queuedMessagesRef.current;
+      queuedMessagesRef.current = rest;
+      setQueuedMessages(rest);
+      void executeQuery(nextQ);
+    } else {
+      setIsLoading(false);
     }
   };
 
-  // Speech Dictation
+  // Chat Execution Handlers
+  const handleSendMessage = async () => {
+    stopRecognitionCleanly();
+    const attachmentsSnapshot = [...attachedFiles];
+    const rawText = input.trim();
+    if (!rawText && attachmentsSnapshot.length === 0) return;
+    const userText = rawText || `Analyze the attached file(s): ${attachmentsSnapshot.map((a) => a.filename).join(', ')}`;
+    setInput('');
+    setAttachedFiles([]);
+    if (isLoading) {
+      enqueueMessage(userText);
+      return;
+    }
+    await executeQuery(userText, attachmentsSnapshot);
+  };
+
+  const handleRetryOrEditQuestion = (question: string) => {
+    if (!question.trim()) return;
+    if (isLoading) {
+      enqueueMessage(question.trim());
+    } else {
+      void executeQuery(question.trim());
+    }
+  };
+
+  const handleResumeAction = async (threadId: string, approved: boolean, customInstruction?: string) => {
+    setIsLoading(true);
+    setRagMessages((prev) =>
+      prev.map((m) =>
+        m.pendingAction?.threadId === threadId
+          ? { ...m, pendingAction: { ...m.pendingAction, resolved: true } }
+          : m
+      )
+    );
+    try {
+      const res = await fetch(`${cleanApiUrl()}/chat/resume`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          thread_id: threadId,
+          approved,
+          custom_instruction: customInstruction,
+          language,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRagMessages((prev) => [
+          ...prev,
+          { role: 'bot', content: data.answer, audioUrl: data.audio_url },
+        ]);
+        fetchPinnedData();
+      } else {
+        setRagMessages((prev) => [...prev, { role: 'bot', content: `Error resuming (${res.status}).` }]);
+      }
+    } catch {
+      setRagMessages((prev) => [...prev, { role: 'bot', content: 'Network error resuming generation.' }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Speech Dictation (low-latency streaming interim results + clean start/stop toggle)
   const startListening = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+
+    type SpeechRecognitionAlternative = { transcript: string };
+    type SpeechRecognitionResult = {
+      isFinal: boolean;
+      [index: number]: SpeechRecognitionAlternative;
+    };
     type SpeechRecognitionResultEvent = {
-      results: { [index: number]: { [index: number]: { transcript: string } } };
+      resultIndex: number;
+      results: {
+        length: number;
+        [index: number]: SpeechRecognitionResult;
+      };
     };
     type SpeechRecognitionInstance = {
       lang: string;
@@ -504,6 +967,7 @@ export default function ChatPage() {
       onerror: (() => void) | null;
       onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
       start: () => void;
+      stop: () => void;
     };
     type SpeechRecognitionWindow = Window & {
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
@@ -516,15 +980,38 @@ export default function ChatPage() {
       alert('Speech recognition is not supported in this browser.');
       return;
     }
+
     const recognition = new SR();
+    recognitionRef.current = recognition;
+    baseInputRef.current = input.trim();
+
     recognition.lang = language === 'Hindi' ? 'hi-IN' : 'en-US';
-    recognition.continuous = false;
-    recognition.interimResults = false;
+    recognition.continuous = true;
+    recognition.interimResults = true;
     recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => setIsListening(false);
-    recognition.onerror = () => setIsListening(false);
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+    recognition.onerror = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
     recognition.onresult = (event) => {
-      setInput(event.results[0][0].transcript);
+      let finalTranscript = '';
+      let interimTranscript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const text = res[0]?.transcript || '';
+        if (res.isFinal) {
+          finalTranscript += text;
+        } else {
+          interimTranscript += text;
+        }
+      }
+      const spoken = `${finalTranscript}${interimTranscript}`.trim();
+      const prefix = baseInputRef.current;
+      setInput(prefix && spoken ? `${prefix} ${spoken}` : spoken || prefix);
     };
     recognition.start();
   };
@@ -614,6 +1101,8 @@ export default function ChatPage() {
     }
     if (activeTab === 'chat') setRagMessages([]);
     else setAudioMessages([]);
+    setShowCanvas(false);
+    setActiveCanvasArtifact(null);
   };
 
   // Filtered Conversations for Sidebar
@@ -626,6 +1115,18 @@ export default function ChatPage() {
     return true;
   });
 
+  // Keep Canvas scoped to the active chat/tab only (skip initial hydration)
+  useEffect(() => {
+    if (!sessionHydratedRef.current) return;
+    const prev = prevScopeRef.current;
+    prevScopeRef.current = { tab: activeTab, mode: chatMode, projectId: selectedProjectId };
+    if (!prev) return;
+    if (prev.tab !== activeTab || prev.mode !== chatMode || prev.projectId !== selectedProjectId) {
+      setShowCanvas(false);
+      setActiveCanvasArtifact(null);
+    }
+  }, [activeTab, chatMode, selectedProjectId]);
+
   return (
     <div className="flex h-screen bg-black text-white font-sans overflow-hidden" data-theme={appTheme}>
       {/* 1. MODULAR SIDEBAR */}
@@ -637,6 +1138,11 @@ export default function ChatPage() {
         setMobileSidebarOpen={setMobileSidebarOpen}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        utilityCategory={utilityCategory}
+        onSelectUtilityCategory={setUtilityCategory}
+        skillsCount={allSkills.length}
+        chatMode={chatMode}
+        setChatMode={setChatMode}
         selectedProjectId={selectedProjectId}
         setSelectedProjectId={setSelectedProjectId}
         allProjects={allProjects}
@@ -650,6 +1156,7 @@ export default function ChatPage() {
         onNewChat={() => {
           setRagMessages([]);
           setAudioMessages([]);
+          setAttachedFiles([]);
           setIsDocsLoaded(false);
           setChatMode('natural');
           setAudioSessionId(null);
@@ -657,6 +1164,13 @@ export default function ChatPage() {
           setAudioSummary('');
           setSelectedProjectId(null);
           setMobileSidebarOpen(false);
+          setShowCanvas(false);
+          setActiveCanvasArtifact(null);
+          try {
+            sessionStorage.removeItem(SESSION_STORAGE_KEY);
+          } catch {
+            /* ignore */
+          }
         }}
         toggleProjectPin={toggleProjectPin}
         toggleConversationPin={toggleConversationPin}
@@ -667,15 +1181,8 @@ export default function ChatPage() {
         onDeleteConversation={handleDeleteConversation}
         onAssignProject={(conv) => setProjectAssignModalConv(conv)}
         onOpenSettings={() => setShowSettingsModal(true)}
-        onOpenWalkthrough={() => {
-          setWalkthroughStep(0);
-          setShowWalkthrough(true);
-        }}
-        cycleTheme={cycleTheme}
-        appTheme={appTheme}
         username={username}
         language={language}
-        setLanguage={setLanguage}
         onLogout={() => {
           localStorage.removeItem('token');
           router.push('/login');
@@ -684,7 +1191,29 @@ export default function ChatPage() {
 
       {/* 2. MAIN CONTENT AREA */}
       <main className="flex-1 flex flex-col h-full bg-zinc-950/60 relative overflow-hidden">
-        {activeTab === 'projects' ? (
+        {activeTab === 'utility' ? (
+          <UtilitySection
+            token={token}
+            cleanApiUrl={cleanApiUrl}
+            onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+            initialCategory={utilityCategory}
+            onCategoryChange={setUtilityCategory}
+            onOpenCanvas={(art) => {
+              setActiveCanvasArtifact(art);
+              setShowCanvas(true);
+            }}
+          />
+        ) : activeTab === 'skills' ? (
+          <SkillsSection
+            token={token}
+            cleanApiUrl={cleanApiUrl}
+            defaultSkills={DEFAULT_SKILLS}
+            customSkills={customSkills}
+            onAddSkill={handleAddSkill}
+            onDeleteSkill={handleDeleteSkill}
+            onUseSkill={handleUseSkill}
+          />
+        ) : activeTab === 'projects' ? (
           <ProjectsSection
             token={token}
             cleanApiUrl={cleanApiUrl}
@@ -700,47 +1229,37 @@ export default function ChatPage() {
             <ChatHeader
               activeTab={activeTab}
               chatMode={chatMode}
-              setChatMode={setChatMode}
               appTheme={appTheme}
               cycleTheme={cycleTheme}
-              selectTheme={selectTheme}
-              onOpenWalkthrough={() => {
-                setWalkthroughStep(0);
-                setShowWalkthrough(true);
-              }}
+              mcSoundPack={mcSoundPack}
+              onCycleMcSound={cycleMcSoundPack}
+              onOpenMcGames={() => setShowMcGames(true)}
               onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
               hasMessages={currentMessages.length > 0}
               onDownload={handleDownload}
               onShare={handleShare}
               onClearChat={handleClearChat}
-              onToggleCanvas={() => {
-                if (!activeCanvasArtifact && currentMessages.length > 0) {
-                  // Fallback: create quick scratchpad code artifact
-                  setActiveCanvasArtifact({
-                    type: 'code',
-                    title: 'Query Vault Scratchpad',
-                    language: 'python',
-                    content: '# Write Python code here and click "Run Code"\nprint("Hello from Query Vault sandboxed executor!")\n',
-                  });
-                }
-                setShowCanvas((p) => !p);
-              }}
-              isCanvasOpen={showCanvas}
             />
 
-            {/* MESSAGE LIST & DROPZONE CONTAINER (With animated Minecraft/Roblox floating voxel blocks) */}
+            {/* MESSAGE LIST & DROPZONE CONTAINER */}
             <MessageList
               messages={currentMessages}
               cleanApiUrl={cleanApiUrl}
               chatAreaRef={chatAreaRef}
               scrollRef={scrollRef}
               appTheme={appTheme}
+              isLoading={isLoading}
+              onResumeAction={handleResumeAction}
+              onRetryMessage={handleRetryOrEditQuestion}
+              onEditQuestion={handleRetryOrEditQuestion}
+              onFeedback={handleFeedback}
+              onPreviewAttachment={handlePreviewAttachment}
               onOpenCanvas={(art) => {
                 setActiveCanvasArtifact(art);
                 setShowCanvas(true);
               }}
             >
-              {(activeTab === 'audio' || chatMode === 'document' || currentMessages.length === 0) && (
+              {(activeTab === 'audio' || (activeTab === 'chat' && chatMode === 'document')) && (
                 <UploadDropzone
                   activeTab={activeTab}
                   isUploading={isUploading}
@@ -762,13 +1281,24 @@ export default function ChatPage() {
               input={input}
               setInput={setInput}
               onSendMessage={handleSendMessage}
+              onStopGeneration={handleStopGeneration}
+              queuedMessages={queuedMessages}
+              onRemoveQueued={handleRemoveQueued}
+              attachedFiles={attachedFiles}
+              isUploadingAttachment={isUploadingAttachment}
+              onAttachFiles={handleAttachFiles}
+              onRemoveAttachment={handleRemoveAttachment}
+              onPreviewAttachment={handlePreviewAttachment}
               isLoading={isLoading}
               isListening={isListening}
               startListening={startListening}
+              skills={allSkills}
               disabled={activeTab === 'audio' && !audioSessionId}
               placeholder={
                 activeTab === 'chat'
-                  ? `Ask anything about your documents... (${language})`
+                  ? chatMode === 'document'
+                    ? `Ask anything about your uploaded documents... (${language})`
+                    : `Ask anything, type / for skills, or generate charts/code... (${language})`
                   : audioSessionId
                   ? "Ask about the audio content..."
                   : "Upload an audio file first..."
@@ -823,6 +1353,14 @@ export default function ChatPage() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         setSelectedProjectId={setSelectedProjectId}
+        appTheme={appTheme}
+      />
+
+      <MinecraftGamesModal
+        isOpen={showMcGames}
+        onClose={() => setShowMcGames(false)}
+        soundPack={mcSoundPack}
+        onChangeSoundPack={handleChangeMcSoundPack}
       />
     </div>
   );

@@ -20,6 +20,7 @@ def startup_event():
 # Ensure static directories exist
 os.makedirs("static/audio", exist_ok=True)
 os.makedirs("static/generated", exist_ok=True)
+os.makedirs("static/uploads", exist_ok=True)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # OWASP Cyber Security Headers Middleware
@@ -27,7 +28,11 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 async def security_headers_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    if not (
+        request.url.path.startswith("/static/generated/")
+        or request.url.path.startswith("/static/uploads/")
+    ):
+        response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response

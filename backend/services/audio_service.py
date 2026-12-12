@@ -28,7 +28,10 @@ class AudioService:
         headers = {"Authorization": f"Bearer {self.api_key}"}
         ext = os.path.splitext(filename)[1].lower().lstrip(".")
         mime = f"audio/{ext}" if ext in ["mp3", "wav", "m4a", "ogg", "webm"] else "audio/mpeg"
-        data = {"model": "whisper-large-v3", "response_format": "verbose_json"}
+        data = {
+            "model": os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
+            "response_format": "verbose_json",
+        }
         files = {"file": (filename, file_bytes, mime)}
         response = requests.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",

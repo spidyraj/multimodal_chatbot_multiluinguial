@@ -5,6 +5,7 @@ import {
   Sparkles, MessageSquare, Settings, X, ArrowLeft, ArrowRight, Check,
   type LucideIcon
 } from 'lucide-react';
+import AssistantMascot3D from './AssistantMascot3D';
 
 export type TourStep = {
   step: number;
@@ -135,9 +136,10 @@ interface WalkthroughModalProps {
   onClose: () => void;
   walkthroughStep: number;
   setWalkthroughStep: React.Dispatch<React.SetStateAction<number>>;
-  activeTab: 'chat' | 'projects' | 'audio';
-  setActiveTab: (tab: 'chat' | 'projects' | 'audio') => void;
+  activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility';
+  setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility') => void;
   setSelectedProjectId: (id: number | null) => void;
+  appTheme?: 'default' | 'minecraft';
 }
 
 export default function WalkthroughModal({
@@ -148,6 +150,7 @@ export default function WalkthroughModal({
   activeTab,
   setActiveTab,
   setSelectedProjectId,
+  appTheme = 'default',
 }: WalkthroughModalProps) {
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
 
@@ -292,21 +295,24 @@ export default function WalkthroughModal({
 
         {/* Step Body */}
         <div className="space-y-3.5">
-          <div className="flex items-center gap-3">
-            <div className={`w-12 h-12 rounded-2xl bg-gradient-to-tr ${current.color} flex items-center justify-center text-white shadow-lg shrink-0`}>
-              <StepIcon size={24} />
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-11 h-11 rounded-2xl bg-gradient-to-tr ${current.color} flex items-center justify-center text-white shadow-lg shrink-0`}>
+                <StepIcon size={22} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] uppercase font-mono tracking-widest text-cyan-400 font-bold">
+                  {current.badge}
+                </span>
+                <h3 className="text-lg font-serif font-bold text-white tracking-tight leading-snug">
+                  {current.title}
+                </h3>
+                <p className="text-xs font-semibold text-zinc-400">
+                  {current.subtitle}
+                </p>
+              </div>
             </div>
-            <div>
-              <span className="text-[10px] uppercase font-mono tracking-widest text-cyan-400 font-bold">
-                {current.badge}
-              </span>
-              <h3 className="text-lg font-serif font-bold text-white tracking-tight leading-snug">
-                {current.title}
-              </h3>
-              <p className="text-xs font-semibold text-zinc-400">
-                {current.subtitle}
-              </p>
-            </div>
+            <AssistantMascot3D size="sm" mood="guide" theme={appTheme} className="shrink-0" />
           </div>
 
           <p className="text-[13.5px] text-zinc-200 leading-relaxed bg-zinc-900/60 p-3.5 rounded-2xl border border-zinc-800/80 font-normal">

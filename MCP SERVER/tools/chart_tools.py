@@ -1,11 +1,22 @@
 """Reusable, publication-grade chart/graph generation tool for the MCP server."""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal
 import uuid
 
 from .document_tools import get_output_dir
 
-ChartType = Literal["bar", "horizontal_bar", "line", "area", "scatter", "pie"]
+ChartType = Literal[
+    "bar",
+    "horizontal_bar",
+    "stacked_bar",
+    "line",
+    "area",
+    "scatter",
+    "pie",
+    "donut",
+    "histogram",
+    "radar",
+]
 PaletteName = Literal["indigo", "emerald", "warm", "categorical"]
 ThemeName = Literal["light", "dark"]
 
@@ -41,28 +52,30 @@ def _validate_inputs(
     labels: List[str],
     series: Dict[str, List[float]],
 ) -> None:
-    if not labels:
-        raise ValueError("'labels' must contain at least one category or x-axis value.")
     if not series:
         raise ValueError("'series' must contain at least one named data series.")
-    for name, values in series.items():
-        if len(values) != len(labels):
-            raise ValueError(
-                f"Series '{name}' has {len(values)} values, expected {len(labels)} to match 'labels'."
-            )
-    if chart_type == "pie" and len(series) > 1:
-        raise ValueError("Pie charts support a single data series only.")
+    if chart_type != "histogram":
+        if not labels:
+            raise ValueError("'labels' must contain at least one category or x-axis value.")
+        for name, values in series.items():
+            if len(values) != len(labels):
+                raise ValueError(
+                    f"Series '{name}' has {len(values)} values, expected {len(labels)} to match 'labels'."
+                )
+    if chart_type in ("pie", "donut") and len(series) > 1:
+        raise ValueError(f"'{chart_type}' charts support a single data series only.")
 
 
 def _apply_axis_style(ax: Any, theme_tokens: Dict[str, str], chart_type: ChartType, show_grid: bool) -> None:
     ax.set_facecolor(theme_tokens["ax_bg"])
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color(theme_tokens["spine"])
-    ax.spines["bottom"].set_color(theme_tokens["spine"])
+    if chart_type != "radar":
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color(theme_tokens["spine"])
+        ax.spines["bottom"].set_color(theme_tokens["spine"])
     ax.tick_params(colors=theme_tokens["muted"], labelsize=9)
 
-    if show_grid and chart_type != "pie":
+    if show_grid and chart_type not in ("pie", "donut", "radar"):
         grid_axis = "x" if chart_type == "horizontal_bar" else ("both" if chart_type == "scatter" else "y")
         ax.grid(axis=grid_axis, linestyle="--", linewidth=0.7, alpha=0.28, color=theme_tokens["grid"])
         ax.set_axisbelow(True)
@@ -84,6 +97,7 @@ def generate_chart(
 ) -> Dict[str, Any]:
     """
     Generate a styled PNG chart following Query Vault graph style rules.
+    Supports: bar, horizontal_bar, stacked_bar, line, area, scatter, pie, donut, histogram, radar.
     """
     _validate_inputs(chart_type, labels, series)
 
@@ -97,7 +111,11 @@ def generate_chart(
     t = THEMES.get(theme, THEMES["light"])
     clamped_dpi = max(100, min(dpi, 300))
 
-    fig, ax = plt.subplots(figsize=(10, 6), dpi=clamped_dpi)
+    if chart_type == "radar":
+        fig, ax = plt.subplots(figsize=(8, 7), dpi=clamped_dpi, subplot_kw={"polar": True})
+    else:
+        fig, ax = plt.subplots(figsize=(10, 6), dpi=clamped_dpi)
+
     fig.patch.set_facecolor(t["fig_bg"])
     _apply_axis_style(ax, t, chart_type, show_grid)
 
@@ -115,7 +133,6 @@ def generate_chart(
                 width=width * 0.92,
                 label=name,
                 color=colors[idx % len(colors)],
-                edgecolor="none",
                 zorder=3,
             )
             if show_values and len(labels) <= 15:
@@ -130,8 +147,28 @@ def generate_chart(
                         va="bottom",
                         fontsize=8,
                         color=t["text"],
-                        fontweight="medium",
                     )
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels)
+
+    elif chart_type == "stacked_bar":
+        bottom = np.zeros(len(labels))
+        for idx, (name, vals) in enumerate(series_items):
+            arr = np.array(vals, dtype=float)
+            ax.bar(x, arr, bottom=bottom, width=0.58, label=name, color=colors[idx % len(colors)], zorder=3)
+            bottom = bottom + arr
+        if show_values and len(labels) <= 15:
+            for xi, total in zip(x, bottom):
+                ax.annotate(
+                    f"{total:g}",
+                    xy=(xi, total),
+                    xytext=(0, 4),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                    color=t["text"],
+                )
         ax.set_xticks(x)
         ax.set_xticklabels(labels)
 
@@ -167,16 +204,7 @@ def generate_chart(
     elif chart_type in ("line", "area"):
         for idx, (name, vals) in enumerate(series_items):
             c = colors[idx % len(colors)]
-            ax.plot(
-                x,
-                vals,
-                marker="o",
-                linewidth=2.3,
-                markersize=5.5,
-                label=name,
-                color=c,
-                zorder=4,
-            )
+            ax.plot(x, vals, marker="o", linewidth=2.3, markersize=5.5, label=name, color=c, zorder=4)
             if chart_type == "area":
                 ax.fill_between(x, vals, alpha=0.18, color=c, zorder=2)
             if show_values and num_series == 1 and len(labels) <= 12:
@@ -211,25 +239,38 @@ def generate_chart(
                 zorder=4,
             )
 
-    elif chart_type == "pie":
+    elif chart_type == "histogram":
+        for idx, (name, vals) in enumerate(series_items):
+            ax.hist(
+                vals,
+                bins=min(max(5, len(vals) // 2), 20),
+                alpha=0.72,
+                label=name,
+                color=colors[idx % len(colors)],
+                edgecolor=t["fig_bg"],
+                zorder=3,
+            )
+
+    elif chart_type in ("pie", "donut"):
         _, vals = series_items[0]
-        # Rule: cap pie slices at 6 by grouping smaller tail slices into "Other"
         paired = sorted(zip(labels, vals), key=lambda item: item[1], reverse=True)
         if len(paired) > 6:
-            top = paired[:5]
-            other_sum = sum(v for _, v in paired[5:])
-            paired = top + [("Other", other_sum)]
+            paired = paired[:5] + [("Other", sum(v for _, v in paired[5:]))]
         pie_labels = [p[0] for p in paired]
         pie_vals = [p[1] for p in paired]
         pie_colors = [colors[i % len(colors)] for i in range(len(pie_vals))]
+        wedgeprops = {"edgecolor": t["fig_bg"], "linewidth": 1.5}
+        if chart_type == "donut":
+            wedgeprops["width"] = 0.45
 
-        wedges, texts, autotexts = ax.pie(
+        _, _, autotexts = ax.pie(
             pie_vals,
             labels=pie_labels,
             autopct="%1.1f%%" if show_values else None,
             startangle=140,
+            pctdistance=0.76 if chart_type == "donut" else 0.62,
             colors=pie_colors,
-            wedgeprops={"edgecolor": t["fig_bg"], "linewidth": 1.5},
+            wedgeprops=wedgeprops,
             textprops={"color": t["text"], "fontsize": 9},
         )
         for autotext in autotexts:
@@ -238,25 +279,36 @@ def generate_chart(
             autotext.set_fontsize(8)
         ax.axis("equal")
 
-    # Rotate dense or long x-axis labels
-    if chart_type in ("bar", "line", "area"):
+    elif chart_type == "radar":
+        angles = np.linspace(0, 2 * np.pi, len(labels), endpoint=False).tolist()
+        angles += angles[:1]
+        ax.set_theta_offset(np.pi / 2)
+        ax.set_theta_direction(-1)
+        ax.set_xticks(angles[:-1])
+        ax.set_xticklabels(labels, color=t["text"], fontsize=9)
+        for idx, (name, vals) in enumerate(series_items):
+            c = colors[idx % len(colors)]
+            closed_vals = list(vals) + [vals[0]]
+            ax.plot(angles, closed_vals, linewidth=2, label=name, color=c)
+            ax.fill(angles, closed_vals, alpha=0.2, color=c)
+
+    if chart_type in ("bar", "stacked_bar", "line", "area"):
         max_lbl_len = max((len(str(l)) for l in labels), default=0)
         if len(labels) > 6 or max_lbl_len > 10:
             plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
 
-    # Titles & axis labels
     if subtitle:
         fig.suptitle(title, fontsize=14, fontweight="bold", color=t["text"], y=0.97)
         ax.set_title(subtitle, fontsize=10, color=t["muted"], pad=12)
     else:
         ax.set_title(title, fontsize=14, fontweight="bold", color=t["text"], pad=14)
 
-    if x_label and chart_type != "pie":
+    if x_label and chart_type not in ("pie", "donut", "radar"):
         ax.set_xlabel(x_label, fontsize=10, fontweight="medium", color=t["muted"], labelpad=8)
-    if y_label and chart_type != "pie":
+    if y_label and chart_type not in ("pie", "donut", "radar"):
         ax.set_ylabel(y_label, fontsize=10, fontweight="medium", color=t["muted"], labelpad=8)
 
-    if num_series > 1 and chart_type != "pie":
+    if num_series > 1 and chart_type not in ("pie", "donut"):
         legend = ax.legend(frameon=True, facecolor=t["fig_bg"], edgecolor=t["spine"], fontsize=9)
         for text in legend.get_texts():
             text.set_color(t["text"])

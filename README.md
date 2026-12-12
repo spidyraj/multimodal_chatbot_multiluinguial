@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <b>Dual-Engine Vector Retrieval • Whisper Audio Speech-to-Text • AI Cyber Guardrails • 100% Free PDF/Excel Tool Generator • Sandboxed Code Execution • Interactive Canvas Workspace • 4 Dynamic Themes with 3D Voxel Motion</b>
+  <b>Dual-Engine Vector Retrieval • Whisper Audio Speech-to-Text • LangGraph + Reusable MCP Server • iLovePDF-Style Utility Suite • Universal Sandboxed File Attachments • Interactive Canvas • Studio Default &amp; Minecraft Pixel Themes with 3D Mascot</b>
 </p>
 
 [🌐 Live Application](https://multimodal-chatbot-multiluinguial.vercel.app/) • [📖 System Architecture](#-system-architecture) • [🕸️ LangGraph & MCP](#-langgraph-orchestration--reusable-mcp-server) • [🛡️ Cyber Security](#-cyber-security--ai-guardrails) • [🛠️ Tool Suite](#-automated-tool-calling--free-generation-suite) • [🎨 Theme Motion Engine](#-quad-theme-morphing--3d-voxel-motion)
@@ -50,10 +50,11 @@
 ```mermaid
 flowchart TB
     subgraph Client_Layer ["Client Layer (Next.js 14 App Router)"]
-        UI["🖥️ Modern Responsive UI"]
-        ThemeEng["🎨 Quad-Theme Engine (Neon / Roblox / Pixel / Glass)"]
-        Motion["🧱 3D Voxel Parallax Motion Engine"]
-        CanvasUI["📋 Interactive Canvas & Live Code Runner"]
+        UI["🖥️ Responsive UI + Session TTL Persistence"]
+        ThemeEng["🎨 Dual-Theme Engine (Studio Default / Minecraft + Sounds & Tic-Tac-Toe)"]
+        Motion["🧱 Ambient Background Motion & 3D Baby-Genie Mascot"]
+        CanvasUI["📋 Interactive Canvas, File Previews & Live Sandbox"]
+        UtilityUI["🛠️ iLovePDF-Style Utility Studio & Skills Builder"]
         SidebarUI["📁 36-Glyph Projects & Modular Sidebar"]
     end
 
@@ -84,9 +85,9 @@ flowchart TB
     subgraph Tool_Engines ["Standalone MCP SERVER (MCP SERVER/)"]
         ChartGen["📈 Styled Chart Generator (Matplotlib)"]
         PySandbox["💻 Sandboxed Subprocess Python Runner (Clamped 10s)"]
-        ReportLab["📄 Free PDF Generator (ReportLab)"]
-        OpenPyXL["📊 Free Excel Generator (OpenPyXL + Native Charts)"]
-        DocxGen["📝 Free Word Generator (python-docx)"]
+        ReportLab["📄 Free PDF/PPTX/DOCX/Excel Suite (ReportLab, PyMuPDF, OpenPyXL, python-docx)"]
+        PdfUtility["🛠️ Utility Suite (Merge, Split, Compress, Security, Image & Data/ZIP)"]
+        WebTools["🌐 Live Web Search (DDGS) & Email/Text Utilities"]
     end
 
     subgraph Storage_Layer ["Storage & Vector Persistence"]
@@ -231,26 +232,17 @@ graph LR
 
 ---
 
-## 🎨 Quad-Theme Morphing & 3D Voxel Motion
+## 🎨 Dual-Theme Morphing, Ambient Motion &amp; Minecraft Arcade
 
-Query Vault features 4 distinct visual design languages switchable with 1 click:
+Query Vault features 2 refined visual modes switchable with 1 click from the header:
 
-### 1. ⚡ Cyber Neon
-- Deep midnight black (`#07090e`) with pulsing holographic cyan and purple ambient glow.
-- Orbital ring SVG animations with sweeping laser sheen.
+### 1. ✨ Studio Default
+- Clean, high-contrast production workspace with subtle drifting ambient background shapes (`VoxelMotionEffect`), a Three.js Baby-Genie 3D mascot (`AssistantMascot3D`), and a distraction-free chat experience.
+- Full chat productivity controls: **Message Queueing**, **Stop &amp; Retry**, **Inline Question Edit**, **Thumbs Up/Down Feedback**, **Prev/Next Response Navigator**, **Universal Sandboxed File Attachments**, and **2-hour `sessionStorage` TTL persistence** across refreshes.
 
-### 2. 🎮 Roblox Blox Gaming Mode
-- Tactile 3D buttons with deep bottom bevels (`border-b-4 border-slate-900 active:translate-y-1`).
-- Floating Minecraft 3D voxel cubes (Diamond, Grass, Gold, Redstone) bobbing in the chat background.
-- Pill-shaped message bubbles with smooth physics animations.
-
-### 3. 🧱 Minecraft / 8-Bit Pixel Mode
-- **Authentic Minecraft GUI**: 0px sharp corners, beveled stone inventory slots with high-contrast inset shadows.
-- Retro pixel typography with classic Minecraft stone and obsidian text styling.
-- Interactive tactile depressed button clicks with zero corner radii.
-
-### 4. 💎 Obsidian Glass
-- Frosted glassmorphism with high-blur backdrop filtering, subtle borders, and dark mode minimalism.
+### 2. 🧱 Minecraft / 8-Bit Pixel Mode
+- **Authentic Minecraft GUI**: 0px sharp corners, beveled stone inventory slots, drifting 8-bit pixel sprites in the background, and synthesized Web Audio game click/XP sound packs (`Classic Block`, `Retro 8-Bit`, `XP Orb`, `Muted`).
+- **Minecraft Tic-Tac-Toe**: Built-in Pickaxe vs Creeper Bot (or 2-Player) mini-game with winning strike-through cut line, score tracker, and game audio.
 
 ---
 
@@ -297,11 +289,15 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
 
 | Type | Name | Description |
 | :--- | :--- | :--- |
-| **Tool** | `generate_chart` | Renders publication-grade PNG charts (`bar`, `horizontal_bar`, `line`, `area`, `scatter`, `pie`) using `matplotlib` following `STYLE_RULES.md`. |
-| **Tool** | `generate_pdf` | Compiles styled PDF reports (`#`/`##`/`###` headings, `- ` bullets, optional `subtitle` & `table_data`) via ReportLab. |
-| **Tool** | `generate_excel` | Builds multi-sheet `.xlsx` workbooks with frozen header rows (`A2`), auto-fit columns, and optional native `include_chart` (`bar`, `line`, `pie`). |
-| **Tool** | `generate_docx` | Generates Word `.docx` documents with headings, bullet lists, and optional `table_data`. |
-| **Tool** | `execute_python` | Runs Python snippets in a guardrail-checked subprocess (`1–10s` timeout; blocks `os`, `subprocess`, `sys`, `socket`, `eval`, `exec`, etc.). |
+| **Tool** | `generate_chart` | Renders publication-grade PNG charts (`bar`, `horizontal_bar`, `stacked_bar`, `line`, `area`, `scatter`, `pie`, `donut`, `histogram`, `radar`) using `matplotlib` following `STYLE_RULES.md`. |
+| **Tool** | `generate_pdf` / `generate_docx` / `generate_excel` / `generate_pptx` | Compiles styled PDF, Word, multi-sheet Excel (with native charts), and PowerPoint decks 100% free. |
+| **Tool** | `sandbox_execute` / `execute_python` | Runs Python snippets in an isolated `-I` subprocess (`1–10s` timeout; blocks `os`, `subprocess`, `sys`, `socket`, `eval`, `exec`, etc.). |
+| **Tool** | `web_search` / `write_email` / `analyze_csv` / `format_json` / `analyze_text` | Free DuckDuckGo web search with clickable source links, structured email drafting, and data/text utilities. |
+| **Tool** | **PDF Organize &amp; Edit** | `merge_pdfs`, `split_pdf`, `extract_pdf_pages`, `remove_pdf_pages`, `rotate_pdf`, `watermark_pdf`, `add_page_numbers_pdf`. |
+| **Tool** | **PDF Security** | `protect_pdf` (password lock), `unlock_pdf`, `redact_pdf` (keywords, emails, phone numbers). |
+| **Tool** | **Compression &amp; Resize** | `compress_pdf`, `compress_image` (pixel resize + min 30% quality floor), `resize_image`, `compress_docx`. |
+| **Tool** | **Image &amp; File Conversions** | `pdf_to_images`, `images_to_pdf`, `pdf_to_docx`, `docx_to_pdf`, `docx_to_images`, `office_to_pdf`, `convert_image`, `crop_rotate_image`, `watermark_image`. |
+| **Tool** | **Data &amp; Archives** | `csv_to_excel`, `excel_to_csv`, `json_to_excel`, `excel_to_json`, `create_zip`, `extract_zip`. |
 | **Resource** | `mcp://query-vault/style-rules` | Serves [MCP SERVER/STYLE_RULES.md](MCP%20SERVER/STYLE_RULES.md) to any connected client/LLM. |
 | **Prompt** | `chart_and_report_guidelines` | Injects the chart, document, and sandbox style rules into an agent prompt. |
 
@@ -350,7 +346,11 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
 - `POST /tools/generate/pdf` — Compile styled PDF document with tables.
 - `POST /tools/generate/excel` — Compile styled `.xlsx` workbook with auto-columns.
 - `POST /tools/generate/docx` — Compile formatted Word document.
-- `POST /tools/execute` — Execute Python snippet in a sandboxed subprocess.
+- `POST /tools/generate/skill` — AI-assisted custom `/slash` skill builder.
+- `POST /tools/execute` — Execute Python/JS/Frontend code in a sandboxed runner.
+- `POST /tools/inspect-file` — Save and inspect any uploaded chat attachment in an isolated Python sandbox (or return preview metadata/URL).
+- `POST /tools/utility/run` — Execute iLovePDF-style document, compression, security, image, and data/ZIP MCP utility tools.
+- `POST /chat/resume` — Resume LangGraph `interrupt` custom-generation workflows.
 
 ---
 

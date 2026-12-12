@@ -1,9 +1,15 @@
 "use client";
 import React, { useState } from 'react';
-import { Copy, Share2, MessageCircle, Mail, Sparkles, Code2 } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
+import { Copy, Share2, MessageCircle, Mail, Sparkles, Code2, Loader2, Download, ThumbsUp, ThumbsDown, RotateCcw, Pencil, Check, X, ChevronUp, ChevronDown, Paperclip, Eye } from 'lucide-react';
 
-import { Message, AppTheme } from '../types/chat';
+import { Message, AppTheme, AttachedFileItem } from '../types/chat';
 import VoxelMotionEffect from './VoxelMotionEffect';
+import AssistantMascot3D from './AssistantMascot3D';
 import { CanvasArtifact } from './CanvasPanel';
 
 function BubbleShareMenu({ content }: { content: string }) {
@@ -71,38 +77,78 @@ function BubbleShareMenu({ content }: { content: string }) {
 }
 
 export function parseCanvasArtifact(content: string): CanvasArtifact | null {
-  const match = content.match(/<<<CANVAS:type="([^"]+)"(?:\s+title="([^"]+)")?(?:\s+language="([^"]+)")?>>>([\s\S]*?)<<<END_CANVAS>>>/);
+  const match = content.match(/<<<CANVAS:([\s\S]*?)>>>([\s\S]*?)<<<END_CANVAS>>>/);
   if (!match) return null;
+  const attrs = match[1];
+  const typeMatch = attrs.match(/type="([^"]+)"/);
+  const titleMatch = attrs.match(/title="([^"]+)"/);
+  const langMatch = attrs.match(/language="([^"]+)"/);
+  const urlMatch = attrs.match(/download_url="([^"]+)"/);
+  const fallbackUrl = content.match(/(\/static\/generated\/[^\s)"']+)/)?.[1];
   return {
-    type: (match[1] as CanvasArtifact['type']) || 'code',
-    title: match[2] || 'Canvas Artifact',
-    language: match[3] || 'python',
-    content: match[4]?.trim() || '',
+    type: (typeMatch?.[1] as CanvasArtifact['type']) || 'code',
+    title: titleMatch?.[1] || 'Canvas Artifact',
+    language: langMatch?.[1] || 'python',
+    downloadUrl: urlMatch?.[1] || fallbackUrl,
+    content: match[2]?.trim() || '',
   };
 }
 
+function normalizeMathDelimiters(md: string): string {
+  return md
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_, expr) => `\n$$\n${expr.trim()}\n$$\n`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_, expr) => `$${expr.trim()}$`);
+}
+
 function renderFormattedText(text: string) {
-  // Hide the raw canvas container from the chat bubble since it is displayed in the Canvas Card
-  const cleanedText = text.replace(/<<<CANVAS:[\s\S]*?<<<END_CANVAS>>>/g, '').trim();
+  const thinkMatches = Array.from(text.matchAll(/<think>([\s\S]*?)<\/think>/gi))
+    .map((m) => m[1].trim())
+    .filter(Boolean);
 
+  // Hide raw canvas blocks, <think> tags, and redundant horizontal rules / excess blank lines
+  const cleanedText = normalizeMathDelimiters(
+    text
+      .replace(/<<<CANVAS:[\s\S]*?<<<END_CANVAS>>>/g, '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 
-  return cleanedText.split('\n').map((line, lineIdx, arr) => {
-    const parts = line.split(/(\*\*[^*]+\*\*)/);
-    return (
-      <span key={lineIdx}>
-        {parts.map((part, i) =>
-          part.startsWith('**') && part.endsWith('**') ? (
-            <strong key={i} className="font-bold text-white">
-              {part.slice(2, -2)}
-            </strong>
-          ) : (
-            <span key={i}>{part}</span>
-          )
-        )}
-        {lineIdx < arr.length - 1 && <br />}
-      </span>
-    );
-  });
+  return (
+    <div className="space-y-2.5">
+      {thinkMatches.length > 0 && (
+        <details className="rounded-xl border border-zinc-700/70 bg-zinc-900/60 px-3.5 py-2 text-xs text-zinc-300">
+          <summary className="cursor-pointer font-semibold text-cyan-300 select-none">
+            Thinking steps
+          </summary>
+          <div className="mt-2 whitespace-pre-wrap text-zinc-400 leading-relaxed border-t border-zinc-800 pt-2">
+            {thinkMatches.join('\n\n')}
+          </div>
+        </details>
+      )}
+      <div className="prose-claude text-[15px] leading-relaxed">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkMath]}
+          rehypePlugins={[rehypeKatex]}
+          components={{
+            a: ({ href, children }) => (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sky-400 hover:text-sky-300 underline underline-offset-2 break-all"
+              >
+                {children}
+              </a>
+            ),
+          }}
+        >
+          {cleanedText}
+        </ReactMarkdown>
+      </div>
+    </div>
+  );
 }
 
 interface MessageListProps {
@@ -111,7 +157,13 @@ interface MessageListProps {
   chatAreaRef: React.RefObject<HTMLDivElement>;
   scrollRef: React.RefObject<HTMLDivElement>;
   appTheme?: AppTheme;
+  isLoading?: boolean;
   onOpenCanvas?: (artifact: CanvasArtifact) => void;
+  onResumeAction?: (threadId: string, approved: boolean, customInstruction?: string) => void;
+  onRetryMessage?: (question: string) => void;
+  onEditQuestion?: (newQuestion: string) => void;
+  onFeedback?: (msgIdx: number, vote: 'up' | 'down') => void;
+  onPreviewAttachment?: (file: AttachedFileItem) => void;
   children?: React.ReactNode;
 }
 
@@ -120,10 +172,35 @@ export default function MessageList({
   cleanApiUrl,
   chatAreaRef,
   scrollRef,
-  appTheme = 'neon',
+  appTheme = 'default',
+  isLoading = false,
   onOpenCanvas,
+  onResumeAction,
+  onRetryMessage,
+  onEditQuestion,
+  onFeedback,
+  onPreviewAttachment,
   children,
 }: MessageListProps) {
+  const [customNotes, setCustomNotes] = useState<Record<string, string>>({});
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string[]>>({});
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [copiedUserIdx, setCopiedUserIdx] = useState<number | null>(null);
+  const [activeBotNavIdx, setActiveBotNavIdx] = useState(0);
+
+  const botIndices = messages
+    .map((m, i) => (m.role === 'bot' ? i : -1))
+    .filter((i) => i !== -1);
+
+  const jumpToBotResponse = (pos: number) => {
+    if (botIndices.length === 0) return;
+    const clamped = Math.max(0, Math.min(pos, botIndices.length - 1));
+    setActiveBotNavIdx(clamped);
+    const targetIdx = botIndices[clamped];
+    const el = chatAreaRef.current?.querySelector(`[data-bot-idx="${targetIdx}"]`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   return (
     <div
       ref={chatAreaRef}
@@ -132,8 +209,31 @@ export default function MessageList({
       {/* Dynamic Animated Minecraft/Roblox Voxel Motion Effect */}
       <VoxelMotionEffect theme={appTheme} />
 
-      {/* Floating scroll to top / bottom buttons */}
-      <div className="fixed right-6 md:right-8 bottom-32 md:bottom-36 flex flex-col gap-2 z-30">
+      {/* Floating scroll to top / bottom & response navigator buttons */}
+      <div className="fixed right-6 md:right-8 bottom-32 md:bottom-36 flex flex-col items-center gap-2 z-30">
+        {botIndices.length > 0 && (
+          <div className="flex flex-col items-center gap-1 bg-zinc-900/90 border border-zinc-700 rounded-2xl p-1 shadow-xl">
+            <button
+              onClick={() => jumpToBotResponse(activeBotNavIdx - 1)}
+              disabled={activeBotNavIdx <= 0}
+              title="Previous response"
+              className="w-7 h-7 rounded-full text-zinc-400 hover:text-white disabled:opacity-30 transition-all flex items-center justify-center cursor-pointer"
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+            <span className="text-[10px] font-medium text-zinc-400 tabular-nums px-1">
+              {Math.min(activeBotNavIdx + 1, botIndices.length)}/{botIndices.length}
+            </span>
+            <button
+              onClick={() => jumpToBotResponse(activeBotNavIdx + 1)}
+              disabled={activeBotNavIdx >= botIndices.length - 1}
+              title="Next response"
+              className="w-7 h-7 rounded-full text-zinc-400 hover:text-white disabled:opacity-30 transition-all flex items-center justify-center cursor-pointer"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         <button
           onClick={() => chatAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
           title="Scroll to top"
@@ -153,13 +253,27 @@ export default function MessageList({
       {/* Upload Zone / Header Content */}
       {children}
 
+      {/* Empty State 3D Assistant Mascot */}
+      {messages.length === 0 && (
+        <div className="max-w-xl mx-auto mt-6 mb-4 flex flex-col items-center text-center px-6 py-7 glass-card rounded-2xl animate-in fade-in duration-300 relative z-10">
+          <AssistantMascot3D size="lg" mood="wave" theme={appTheme} />
+          <h3 className="mt-3 text-lg font-bold text-white tracking-tight">
+            Hi, I&apos;m Vault — Your AI Assistant
+          </h3>
+          <p className="mt-1.5 text-sm text-zinc-400 max-w-md leading-relaxed">
+            Ask me anything in chat, or ask me to generate charts, PDFs, Excel workbooks, Word docs, and run Python code.
+          </p>
+        </div>
+      )}
+
       {/* Chat Messages */}
       {messages.map((msg, idx) => {
         const artifact = msg.role === 'bot' ? parseCanvasArtifact(msg.content) : null;
 
         return (
           <div
-            key={idx}
+            key={msg.id || idx}
+            data-bot-idx={msg.role === 'bot' ? idx : undefined}
             className={`group flex flex-col max-w-4xl mx-auto w-full gap-1 ${
               msg.role === 'user'
                 ? 'items-start'
@@ -185,6 +299,108 @@ export default function MessageList({
                   {renderFormattedText(msg.content)}
                 </div>
 
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {msg.attachments.map((att) => (
+                      <button
+                        key={att.id}
+                        type="button"
+                        onClick={() => onPreviewAttachment?.(att)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/30 hover:bg-black/50 border border-white/15 text-xs text-indigo-100 transition-colors cursor-pointer"
+                        title="Click to preview attached file"
+                      >
+                        <Paperclip className="w-3 h-3 text-cyan-300" />
+                        <span className="max-w-[180px] truncate">{att.filename}</span>
+                        <Eye className="w-3 h-3 text-cyan-300" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Auto vs Custom Generation Choice Card */}
+                {msg.pendingAction && !msg.pendingAction.resolved && onResumeAction && (
+                  <div className="mt-4 pt-3.5 border-t border-zinc-700/70 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-cyan-300">
+                        Tool selected: <span className="text-white font-mono">{msg.pendingAction.action}</span> —{' '}
+                        <span className="text-zinc-300">{msg.pendingAction.title}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onResumeAction(msg.pendingAction!.threadId, true)}
+                        className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all cursor-pointer shrink-0"
+                      >
+                        ⚡ Auto Generate
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Or customize before generating:
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {msg.pendingAction.suggestedOptions.map((opt) => {
+                        const tid = msg.pendingAction!.threadId;
+                        const activeList = selectedOptions[tid] || [];
+                        const isPicked = activeList.includes(opt);
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => {
+                              setSelectedOptions((prev) => ({
+                                ...prev,
+                                [tid]: isPicked ? activeList.filter((x) => x !== opt) : [...activeList, opt],
+                              }));
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                              isPicked
+                                ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200'
+                                : 'bg-zinc-900/80 border-zinc-700 text-zinc-300 hover:border-zinc-500'
+                            }`}
+                          >
+                            {isPicked ? '✓ ' : '+ '}
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      value={customNotes[msg.pendingAction.threadId] || ''}
+                      onChange={(e) => {
+                        const tid = msg.pendingAction!.threadId;
+                        setCustomNotes((prev) => ({ ...prev, [tid]: e.target.value }));
+                      }}
+                      placeholder="Optional custom instructions (tone, sections, chart type...)"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-white placeholder-zinc-500 outline-none focus:border-cyan-500"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tid = msg.pendingAction!.threadId;
+                          const combined = [
+                            ...(selectedOptions[tid] || []),
+                            (customNotes[tid] || '').trim(),
+                          ]
+                            .filter(Boolean)
+                            .join('; ');
+                          onResumeAction(tid, true, combined || undefined);
+                        }}
+                        className="px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Generate Custom
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onResumeAction(msg.pendingAction!.threadId, false)}
+                        className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-all cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Canvas Artifact Card inside bot message */}
                 {artifact && (
                   <div className="mt-4 pt-3.5 border-t border-cyan-500/30 flex items-center justify-between gap-3 bg-cyan-950/20 p-3 rounded-2xl border border-cyan-800/30">
@@ -200,13 +416,55 @@ export default function MessageList({
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => onOpenCanvas?.(artifact)}
-                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 via-indigo-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white text-xs font-extrabold transition-all shadow-md active:scale-95 cursor-pointer flex items-center gap-1.5 shrink-0"
-                    >
-                      <Code2 size={13} />
-                      <span>Open Canvas</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {artifact.downloadUrl && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const fullUrl = `${cleanApiUrl()}${artifact.downloadUrl}`;
+                            try {
+                              const res = await fetch(fullUrl);
+                              if (res.ok) {
+                                const blob = await res.blob();
+                                const blobUrl = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = blobUrl;
+                                a.download = artifact.downloadUrl?.split('/').pop() || `${artifact.title}.${artifact.type}`;
+                                document.body.appendChild(a);
+                                a.click();
+                                a.remove();
+                                URL.revokeObjectURL(blobUrl);
+                                return;
+                              }
+                            } catch {
+                              /* fallback */
+                            }
+                            window.open(fullUrl, '_blank');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download size={13} className="text-emerald-400" />
+                          <span>
+                            {artifact.type === 'pdf'
+                              ? 'Download PDF'
+                              : artifact.type === 'excel'
+                              ? 'Download Excel'
+                              : artifact.type === 'docx'
+                              ? 'Download DOCX'
+                              : artifact.type === 'pptx'
+                              ? 'Download PPTX'
+                              : 'Download'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => onOpenCanvas?.(artifact)}
+                        className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 via-indigo-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white text-xs font-extrabold transition-all shadow-md active:scale-95 cursor-pointer flex items-center gap-1.5 shrink-0"
+                      >
+                        <Code2 size={13} />
+                        <span>{artifact.type === 'code' ? 'Open Canvas' : 'Preview'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -222,14 +480,139 @@ export default function MessageList({
               </div>
             </div>
 
+            {msg.role === 'user' && (
+              <div className="flex flex-col items-start gap-1.5 pl-2 mt-1 w-full max-w-[85%] md:max-w-[80%]">
+                {editingIdx === idx ? (
+                  <div className="w-full flex flex-col gap-2 bg-zinc-900/90 border border-indigo-500/40 rounded-xl p-2.5 shadow-lg">
+                    <textarea
+                      value={editDraft}
+                      onChange={(e) => setEditDraft(e.target.value)}
+                      rows={2}
+                      className="w-full bg-zinc-950/80 border border-zinc-800 rounded-lg p-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500 resize-none"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => {
+                          setEditingIdx(null);
+                          setEditDraft('');
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" /> Cancel
+                      </button>
+                      <button
+                        onClick={() => {
+                          const trimmed = editDraft.trim();
+                          if (trimmed && onEditQuestion) {
+                            onEditQuestion(trimmed);
+                          }
+                          setEditingIdx(null);
+                          setEditDraft('');
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] bg-indigo-600 hover:bg-indigo-500 text-white font-medium cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" /> Ask Again
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1 text-xs text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(msg.content);
+                        setCopiedUserIdx(idx);
+                        setTimeout(() => setCopiedUserIdx(null), 2000);
+                      }}
+                      title="Copy question"
+                      className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-800/80 hover:text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copiedUserIdx === idx ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    {onEditQuestion && (
+                      <button
+                        onClick={() => {
+                          setEditingIdx(idx);
+                          setEditDraft(msg.content);
+                        }}
+                        title="Edit & ask again"
+                        className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-800/80 hover:text-zinc-200 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {msg.role === 'bot' && (
-              <div className="flex items-center gap-1 text-xs text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity pr-2 mt-1">
+              <div
+                className={`flex items-center gap-1 text-xs text-zinc-500 pr-2 mt-1 transition-opacity ${
+                  msg.stopped || msg.feedback ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              >
                 <BubbleShareMenu content={msg.content} />
+                {onFeedback && (
+                  <>
+                    <button
+                      onClick={() => onFeedback(idx, 'up')}
+                      title="Helpful"
+                      className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                        msg.feedback === 'up'
+                          ? 'text-emerald-400 bg-emerald-500/15'
+                          : 'hover:bg-zinc-800/80 hover:text-zinc-200'
+                      }`}
+                    >
+                      <ThumbsUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onFeedback(idx, 'down')}
+                      title="Not helpful"
+                      className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                        msg.feedback === 'down'
+                          ? 'text-rose-400 bg-rose-500/15'
+                          : 'hover:bg-zinc-800/80 hover:text-zinc-200'
+                      }`}
+                    >
+                      <ThumbsDown className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+                {onRetryMessage && (msg.questionForRetry || (idx > 0 && messages[idx - 1]?.role === 'user')) && (
+                  <button
+                    onClick={() =>
+                      onRetryMessage(msg.questionForRetry || messages[idx - 1].content)
+                    }
+                    title="Retry this question"
+                    className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                      msg.stopped
+                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 font-medium'
+                        : 'hover:bg-zinc-800/80 hover:text-zinc-200'
+                    }`}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
         );
       })}
+
+      {/* Minimal Thinking Indicator (Left-aligned) */}
+      {isLoading && (
+        <div className="flex flex-col max-w-4xl mx-auto w-full items-start animate-in fade-in duration-200">
+          <div className="neon-orbit-wrap shadow-lg neon-orbit-bot rounded-bl-none">
+            <div className="neon-orbit-inner-bot px-4 py-3 rounded-bl-none flex items-center gap-2 text-sm text-zinc-300">
+              <Loader2 size={15} className="animate-spin text-sky-400" />
+              <span>Thinking...</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div ref={scrollRef} />
     </div>
