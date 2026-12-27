@@ -9,6 +9,7 @@ class ChatRequest(BaseModel):
     custom_instructions: Optional[str] = None
     approval_mode: Optional[str] = "auto"  # "auto" or "custom"
     session_id: Optional[str] = None
+    attachment_paths: Optional[List[str]] = None
 
 
 class ChatResumeRequest(BaseModel):

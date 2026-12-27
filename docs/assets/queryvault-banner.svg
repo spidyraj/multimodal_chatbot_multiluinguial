@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 210" width="920" height="210" role="img" aria-label="Query Vault 2.0 Logo Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#05070f" />
+      <stop offset="50%" stop-color="#0c1028" />
+      <stop offset="100%" stop-color="#13082a" />
+    </linearGradient>
+    <radialGradient id="nebula" cx="15%" cy="50%" r="45%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.28" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#05070f" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="nebula2" cx="85%" cy="50%" r="40%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#13082a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ring1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#c084fc" />
+    </linearGradient>
+    <linearGradient id="ring2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#22d3ee" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="qGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0f7ff" />
+      <stop offset="35%" stop-color="#67e8f9" />
+      <stop offset="70%" stop-color="#a5b4fc" />
+      <stop offset="100%" stop-color="#d8b4fe" />
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="55%" stop-color="#a5f3fc" />
+      <stop offset="100%" stop-color="#c4b5fd" />
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.65" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.65" />
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.9" fill="#22d3ee" opacity="0.16" />
+    </pattern>
+  </defs>
+
+  <!-- Outer Rounded Banner -->
+  <rect x="2" y="2" width="916" height="206" rx="26" fill="url(#bg)" stroke="url(#borderGrad)" stroke-width="2" />
+  <rect x="2" y="2" width="916" height="206" rx="26" fill="url(#nebula)" />
+  <rect x="2" y="2" width="916" height="206" rx="26" fill="url(#nebula2)" />
+  <rect x="2" y="2" width="916" height="206" rx="26" fill="url(#dots)" />
+
+  <!-- Query Vault Animated Q Badge -->
+  <g transform="translate(68, 43)">
+    <rect x="0" y="0" width="124" height="124" rx="28" fill="#080c1e" stroke="url(#ring1)" stroke-width="2" />
+    <g transform="translate(62, 62)">
+      <!-- Outer dashed ring -->
+      <circle r="48" stroke="url(#ring1)" stroke-width="2" stroke-dasharray="10 6" fill="none" opacity="0.88" />
+      <!-- Inner dashed ring -->
+      <circle r="38" stroke="url(#ring2)" stroke-width="1.5" stroke-dasharray="6 7" fill="none" opacity="0.65" />
+      <!-- Orbital dots -->
+      <circle cx="0" cy="-48" r="4.2" fill="#22d3ee" filter="url(#glow)" />
+      <circle cx="0" cy="38" r="3.4" fill="#c084fc" filter="url(#glow)" />
+      <!-- Bold Q letterform -->
+      <g filter="url(#glow)">
+        <path
+          d="M 0 -27 A 27 27 0 1 1 0 27 A 27 27 0 0 1 0 -27 Z M 0 -17 A 17 17 0 1 0 0 17 A 17 17 0 0 0 0 -17 Z"
+          fill="url(#qGrad)"
+        />
+        <line x1="12" y1="12" x2="26" y2="26" stroke="url(#qGrad)" stroke-width="7.2" stroke-linecap="round" />
+      </g>
+      <!-- Center core dot -->
+      <circle cx="0" cy="0" r="4" fill="#22d3ee" filter="url(#glow)" />
+    </g>
+  </g>
+
+  <!-- Title & Tagline -->
+  <g transform="translate(226, 86)">
+    <text font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="52" font-weight="800" letter-spacing="-1" fill="url(#titleGrad)">
+      QUERY VAULT
+    </text>
+    <rect x="372" y="-36" width="66" height="32" rx="10" fill="#1e1b4b" stroke="#6366f1" stroke-width="1.5" />
+    <text x="405" y="-14" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="16" font-weight="700" fill="#a5f3fc">
+      v2.0
+    </text>
+    <text y="34" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="19" font-weight="500" fill="#cbd5e1">
+      Enterprise Multimodal AI, Guardrailed RAG &amp; Artifact Studio
+    </text>
+    <!-- Feature pills -->
+    <g transform="translate(0, 56)" font-family="JetBrains Mono, Consolas, monospace" font-size="12" font-weight="600">
+      <rect x="0" y="0" width="126" height="26" rx="8" fill="#0f172a" stroke="#22d3ee" stroke-opacity="0.45" />
+      <text x="63" y="17" text-anchor="middle" fill="#67e8f9">Dual-Engine RAG</text>
+
+      <rect x="138" y="0" width="142" height="26" rx="8" fill="#0f172a" stroke="#818cf8" stroke-opacity="0.45" />
+      <text x="209" y="17" text-anchor="middle" fill="#a5b4fc">7-App Utility Suite</text>
+
+      <rect x="292" y="0" width="134" height="26" rx="8" fill="#0f172a" stroke="#c084fc" stroke-opacity="0.45" />
+      <text x="359" y="17" text-anchor="middle" fill="#d8b4fe">Artifacts Studio</text>
+
+      <rect x="438" y="0" width="150" height="26" rx="8" fill="#0f172a" stroke="#34d399" stroke-opacity="0.45" />
+      <text x="513" y="17" text-anchor="middle" fill="#6ee7b7">OWASP &amp; Guardrails</text>
+    </g>
+  </g>
+</svg>

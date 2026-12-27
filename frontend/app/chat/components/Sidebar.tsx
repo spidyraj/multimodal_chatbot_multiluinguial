@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare, FolderKanban, Headphones, Pin, PinOff,
   ChevronDown, Plus, X, Search, Sparkles, MoreVertical,
@@ -15,8 +15,8 @@ interface SidebarProps {
   setIsResizing: (resizing: boolean) => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: (open: boolean) => void;
-  activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility';
-  setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility') => void;
+  activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility' | 'artifacts';
+  setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility' | 'artifacts') => void;
   skillsCount?: number;
   chatMode?: 'natural' | 'document';
   setChatMode?: (mode: 'natural' | 'document') => void;
@@ -79,7 +79,29 @@ export default function Sidebar({
 }: SidebarProps) {
   const [isPinnedOpen, setIsPinnedOpen] = useState(true);
   const [showChatFilterMenu, setShowChatFilterMenu] = useState(false);
-  const [activeMenuConvId, setActiveMenuConvId] = useState<number | null>(null);
+  const [activeMenuKey, setActiveMenuKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeMenuKey === null && !showChatFilterMenu) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('[data-dropdown-container="true"]')) return;
+      setActiveMenuKey(null);
+      setShowChatFilterMenu(false);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveMenuKey(null);
+        setShowChatFilterMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [activeMenuKey, showChatFilterMenu]);
 
   return (
     <>
@@ -143,7 +165,7 @@ export default function Sidebar({
         <button
           id="tour-newchat"
           onClick={onNewChat}
-          className="w-full flex items-center justify-between px-3.5 py-2.5 mb-3.5 rounded-xl bg-gradient-to-r from-indigo-900/40 via-purple-900/30 to-zinc-900 border border-indigo-500/30 hover:border-indigo-500/60 text-zinc-100 hover:text-white transition-all shadow-sm text-sm font-semibold group/newchat cursor-pointer active:scale-[0.98]"
+          className="w-full flex items-center justify-between px-3.5 py-2.5 mb-3.5 rounded-xl bg-gradient-to-r from-indigo-900/40 via-purple-900/30 to-zinc-900 border border-indigo-500/30 hover:border-indigo-500/60 hover:shadow-indigo-500/10 text-zinc-100 hover:text-white transition-all duration-200 ease-out shadow-sm text-sm font-semibold group/newchat cursor-pointer active:scale-[0.97]"
         >
           <div className="flex items-center gap-2.5">
             <Plus size={18} className="text-cyan-400 group-hover/newchat:rotate-90 transition-transform duration-200" />
@@ -259,6 +281,21 @@ export default function Sidebar({
             <Wrench size={18} className={activeTab === 'utility' ? 'text-rose-400' : 'text-zinc-500'} />
             <span>Utility</span>
           </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('artifacts');
+              setSelectedProjectId(null);
+              setMobileSidebarOpen(false);
+            }}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'artifacts'
+              ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
+              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
+              }`}
+          >
+            <Sparkles size={18} className={activeTab === 'artifacts' ? 'text-indigo-400' : 'text-zinc-500'} />
+            <span>Artifacts</span>
+          </button>
         </nav>
 
         {/* Scrollable Container: PINNED & RECENT CHATS */}
@@ -361,18 +398,18 @@ export default function Sidebar({
                         {/* Three Dots Button for Pinned Chat */}
                         <div className="relative shrink-0" data-dropdown-container="true" onClick={(e) => e.stopPropagation()}>
                           <button
-                            onClick={() => setActiveMenuConvId(activeMenuConvId === c.id ? null : c.id)}
+                            onClick={() => setActiveMenuKey(activeMenuKey === `pinned-${c.id}` ? null : `pinned-${c.id}`)}
                             title="Chat options"
-                            className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition-all cursor-pointer"
+                            className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
                           >
                             <MoreVertical size={16} />
                           </button>
 
-                          {activeMenuConvId === c.id && (
-                            <div className="absolute right-0 top-8 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[200px] animate-in fade-in zoom-in-95 duration-150">
+                          {activeMenuKey === `pinned-${c.id}` && (
+                            <div className="absolute right-0 top-8 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[200px] qv-pop-in">
                               <button
                                 onClick={() => {
-                                  setActiveMenuConvId(null);
+                                  setActiveMenuKey(null);
                                   onRenameConversation(c);
                                 }}
                                 className="w-full text-left px-4 py-3 text-sm text-zinc-200 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -381,7 +418,7 @@ export default function Sidebar({
                               </button>
                               <button
                                 onClick={() => {
-                                  setActiveMenuConvId(null);
+                                  setActiveMenuKey(null);
                                   toggleConversationPin(c.id);
                                 }}
                                 className="w-full text-left px-4 py-3 text-sm text-zinc-200 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -390,7 +427,7 @@ export default function Sidebar({
                               </button>
                               <button
                                 onClick={() => {
-                                  setActiveMenuConvId(null);
+                                  setActiveMenuKey(null);
                                   onAssignProject(c);
                                 }}
                                 className="w-full text-left px-4 py-3 text-sm text-zinc-200 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -401,7 +438,7 @@ export default function Sidebar({
                               <div className="my-1 border-t border-zinc-800" />
                               <button
                                 onClick={() => {
-                                  setActiveMenuConvId(null);
+                                  setActiveMenuKey(null);
                                   onDeleteConversation(c.id);
                                 }}
                                 className="w-full text-left px-4 py-3 text-sm text-rose-400 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -521,19 +558,19 @@ export default function Sidebar({
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          setActiveMenuConvId(activeMenuConvId === c.id ? null : c.id);
+                          setActiveMenuKey(activeMenuKey === `list-${c.id}` ? null : `list-${c.id}`);
                         }}
                         title="Chat options"
-                        className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition-all cursor-pointer"
+                        className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
                       >
                         <MoreVertical size={16} />
                       </button>
 
-                      {activeMenuConvId === c.id && (
-                        <div className="absolute right-0 top-8 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[200px] animate-in fade-in zoom-in-95 duration-150">
+                      {activeMenuKey === `list-${c.id}` && (
+                        <div className="absolute right-0 top-8 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[200px] qv-pop-in">
                           <button
                             onClick={() => {
-                              setActiveMenuConvId(null);
+                              setActiveMenuKey(null);
                               onRenameConversation(c);
                             }}
                             className="w-full text-left px-4 py-3 text-sm text-zinc-200 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -543,7 +580,7 @@ export default function Sidebar({
 
                           <button
                             onClick={() => {
-                              setActiveMenuConvId(null);
+                              setActiveMenuKey(null);
                               toggleConversationPin(c.id);
                             }}
                             className="w-full text-left px-4 py-3 text-sm text-zinc-200 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -554,7 +591,7 @@ export default function Sidebar({
 
                           <button
                             onClick={() => {
-                              setActiveMenuConvId(null);
+                              setActiveMenuKey(null);
                               onAssignProject(c);
                             }}
                             className="w-full text-left px-4 py-3 text-sm text-zinc-200 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"
@@ -567,7 +604,7 @@ export default function Sidebar({
 
                           <button
                             onClick={() => {
-                              setActiveMenuConvId(null);
+                              setActiveMenuKey(null);
                               onDeleteConversation(c.id);
                             }}
                             className="w-full text-left px-4 py-3 text-sm text-rose-400 hover:bg-zinc-800 flex items-center gap-3 font-semibold cursor-pointer"

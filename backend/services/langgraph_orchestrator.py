@@ -26,6 +26,19 @@ from langchain_pinecone import PineconeVectorStore
 
 from services.guardrails_service import GuardrailsService
 from services.mcp_client import call_mcp_tool
+from services.storage_service import upload_file_to_supabase
+
+UTILITY_TOOL_NAMES = {
+    "merge_pdfs", "split_pdf", "extract_pdf_pages", "remove_pdf_pages",
+    "rotate_pdf", "watermark_pdf", "add_page_numbers_pdf",
+    "protect_pdf", "unlock_pdf", "redact_pdf",
+    "compress_pdf", "compress_docx", "compress_image", "resize_image",
+    "convert_image", "crop_rotate_image", "watermark_image",
+    "pdf_to_images", "images_to_pdf", "pdf_to_docx", "docx_to_pdf",
+    "docx_to_images", "office_to_pdf", "ocr_document",
+    "csv_to_excel", "excel_to_csv", "json_to_excel", "excel_to_json",
+    "create_zip", "extract_zip",
+}
 
 
 class AgentState(TypedDict, total=False):
@@ -43,6 +56,8 @@ class AgentState(TypedDict, total=False):
     pending_title: Optional[str]
     pending_chart_type: Optional[str]
     pending_code: Optional[str]
+    pending_tool_args: Optional[Dict[str, Any]]
+    attachment_paths: Optional[List[str]]
     approval_mode: str
     user_instruction: Optional[str]
     approved: bool
@@ -53,27 +68,38 @@ class AgentState(TypedDict, total=False):
 
 
 TOOL_CLASSIFIER_PROMPT = """You are the Tool Decision Engine for Query Vault.
-Analyze the user's latest query and decide whether an MCP action tool is needed.
+Analyze the user's latest query and any attached files, and decide whether an MCP action tool is needed.
 
-Available MCP Tools:
-1. "sandbox_execute": User asks to run, execute, test, benchmark, or evaluate Python code in an isolated sandbox and see stdout/stderr.
-2. "generate_chart": User asks to plot, chart, graph, or visualize data (bar, horizontal_bar, line, area, scatter, pie).
-3. "generate_pdf": User explicitly asks to create, generate, download, or export a PDF document or report.
-4. "generate_excel": User explicitly asks to create, generate, build, or download a spreadsheet, Excel (.xlsx), or CSV.
-5. "generate_docx": User explicitly asks to create, generate, or download a Word document (.docx).
-6. "generate_pptx": User explicitly asks to create, generate, or download a PowerPoint presentation (.pptx / slides / deck).
-7. "write_email": User asks to write, draft, or compose an email.
-8. "web_search": User asks about current events, latest news, recent releases, live prices, weather, sports, "today", "2025", "2026", "latest", or explicitly asks to search/look up on the web.
-9. "none": Normal conversation, static general knowledge, math, or document querying without needing tools.
+Available General MCP Tools:
+1. "sandbox_execute": Run, execute, test, or evaluate Python code in an isolated sandbox.
+2. "generate_chart": Plot, chart, graph, or visualize data (bar, horizontal_bar, line, area, scatter, pie).
+3. "generate_pdf": Create, generate, or export a new PDF document/report from text/topic.
+4. "generate_excel": Create, generate, or build a new Excel (.xlsx) spreadsheet from a topic.
+5. "generate_docx": Create or generate a new Word document (.docx) from a topic.
+6. "generate_pptx": Create or generate a new PowerPoint presentation (.pptx / slides).
+7. "write_email": Write, draft, or compose an email.
+8. "web_search": Search the web for current events, latest news, live prices, weather, or recent info.
 
+Available File Utility MCP Tools (when the user asks to process/convert/edit/compress/secure attached file(s)):
+- PDF Organize & Edit: "merge_pdfs", "split_pdf" (optional ranges e.g. "1-3,4-6"), "extract_pdf_pages" (pages), "remove_pdf_pages" (pages), "rotate_pdf" (angle: 90|180|270, pages), "watermark_pdf" (watermark_text), "add_page_numbers_pdf".
+- PDF Security: "protect_pdf" (password), "unlock_pdf" (password), "redact_pdf" (keywords, redact_emails, redact_phones).
+- Compression & Resize: "compress_pdf", "compress_docx" (image_quality 35-95), "compress_image" (quality 30-95, target_width, target_height, output_format), "resize_image" (target_width, target_height).
+- Image Studio: "convert_image" (target_format: png|jpg|webp|bmp|ico|tiff), "crop_rotate_image" (rotate_angle: 0|90|180|270, flip_horizontal, flip_vertical, aspect_ratio: original|1:1|16:9|4:3|3:2), "watermark_image" (watermark_text).
+- Conversions & OCR: "pdf_to_images" (fmt: png|jpg, dpi, pages), "images_to_pdf", "pdf_to_docx", "docx_to_pdf", "docx_to_images" (fmt, dpi), "office_to_pdf", "ocr_document" (dpi, output_format: txt|md).
+- Data & Archives: "csv_to_excel", "excel_to_csv", "json_to_excel", "excel_to_json", "create_zip", "extract_zip".
+
+9. "none": Normal conversation, Q&A about an already-read document, math, or general knowledge without needing an MCP tool.
+
+Attached Files: {attachments}
 User Question: {question}
 
 Respond ONLY with valid JSON (no markdown backticks):
 {{
-  "tool": "sandbox_execute" | "generate_chart" | "generate_pdf" | "generate_excel" | "generate_docx" | "generate_pptx" | "write_email" | "web_search" | "none",
+  "tool": "<tool_name_or_none>",
   "title": "Descriptive title or email subject if applicable",
   "chart_type": "bar" | "horizontal_bar" | "line" | "area" | "scatter" | "pie" | null,
-  "code": "Python code if tool is sandbox_execute, else null"
+  "code": "Python code if tool is sandbox_execute, else null",
+  "utility_args": {{}}
 }}"""
 
 TOOL_KEYWORDS = (
@@ -122,6 +148,32 @@ TOOL_KEYWORDS = (
     "2026",
     "price",
     "weather",
+    "merge",
+    "split",
+    "compress",
+    "resize",
+    "rotate",
+    "watermark",
+    "page number",
+    "protect",
+    "lock",
+    "unlock",
+    "redact",
+    "ocr",
+    "extract page",
+    "remove page",
+    "convert",
+    "to docx",
+    "to image",
+    "to png",
+    "to jpg",
+    "to webp",
+    "to csv",
+    "to json",
+    "to excel",
+    "zip",
+    "crop",
+    "flip",
 )
 
 
@@ -153,11 +205,21 @@ class LangGraphOrchestrator:
             return {
                 "blocked": True,
                 "answer": (
-                    "🛡️ **Query Vault Guardrails Alert:** Request blocked by security policy.\n\n"
+                    "🛡️ **Safety Check:** I can't process that request.\n\n"
                     f"*Reason:* {error_msg}"
                 ),
                 "audio_url": None,
             }
+        # Also screen custom instructions / skill prompts for explicit override injections
+        custom_instr = state.get("custom_instructions") or ""
+        if custom_instr and "[Attached File:" not in custom_instr:
+            ci_safe, ci_err = GuardrailsService.validate_custom_instructions(custom_instr)
+            if not ci_safe:
+                return {
+                    "blocked": True,
+                    "answer": f"🛡️ **Safety Check:** {ci_err}",
+                    "audio_url": None,
+                }
         return {
             "blocked": False,
             "safe_question": GuardrailsService.mask_pii(question),
@@ -177,18 +239,22 @@ class LangGraphOrchestrator:
 
     def _classify_tool_node(self, state: AgentState) -> AgentState:
         question = state["safe_question"]
+        att_paths = state.get("attachment_paths") or []
+        attachments_label = ", ".join(os.path.basename(p) for p in att_paths) if att_paths else "None"
         try:
-            raw = self.classifier_chain.invoke({"question": question})
+            raw = self.classifier_chain.invoke({"question": question, "attachments": attachments_label})
             cleaned = re.sub(r"^```json\s*|^```\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE).strip()
             decision = json.loads(cleaned)
             tool = decision.get("tool", "none")
             if tool == "none":
                 return {"pending_tool": None}
+            u_args = decision.get("utility_args")
             return {
                 "pending_tool": tool,
                 "pending_title": decision.get("title") or "Query Vault Export",
                 "pending_chart_type": decision.get("chart_type") or "bar",
                 "pending_code": decision.get("code"),
+                "pending_tool_args": u_args if isinstance(u_args, dict) else {},
             }
         except Exception as exc:
             print(f"Tool classification error: {exc}")
@@ -223,11 +289,11 @@ class LangGraphOrchestrator:
 
         decision = interrupt(
             {
-                "action": tool,
+                "action": GuardrailsService.friendly_action_name(tool or ""),
                 "title": title,
                 "code": code,
                 "suggested_options": suggested_options,
-                "message": f"Customize or approve '{tool}' for '{title}'",
+                "message": f"Customize or confirm {GuardrailsService.friendly_action_name(tool or '')} for '{title}'",
             }
         )
         if isinstance(decision, dict):
@@ -473,6 +539,67 @@ class LangGraphOrchestrator:
                 answer = f"{answer}\n\n**Sources:**\n{sources_md}"
             return {"tool_handled": True, "tool_used": "web_search", "answer": answer}
 
+        if tool in UTILITY_TOOL_NAMES:
+            saved_paths = [p for p in (state.get("attachment_paths") or []) if p and os.path.exists(p)]
+            if not saved_paths:
+                friendly = GuardrailsService.friendly_action_name(tool)
+                return {
+                    "tool_handled": True,
+                    "tool_used": tool,
+                    "answer": (
+                        f"📎 Please attach the file(s) using the **paperclip button** in the chat input first "
+                        f"so I can run **{friendly}** for you."
+                    ),
+                }
+            opts = state.get("pending_tool_args") or {}
+            gen_dir = os.path.abspath(os.path.join("static", "generated"))
+            os.makedirs(gen_dir, exist_ok=True)
+            args: Dict[str, Any] = {"output_dir": gen_dir}
+            if tool in ("merge_pdfs", "create_zip"):
+                args["file_paths"] = saved_paths
+            elif tool == "images_to_pdf":
+                args["image_paths"] = saved_paths
+            else:
+                args["file_path"] = saved_paths[0]
+            for k, v in opts.items():
+                if v is not None and k not in ("file_path", "file_paths", "image_paths", "output_dir"):
+                    args[k] = v
+            if tool == "compress_image":
+                q_val = int(args.get("quality", 80))
+                args["quality"] = max(30, min(95, q_val))
+            elif tool == "compress_docx":
+                q_val = int(args.get("image_quality", 75))
+                args["image_quality"] = max(35, min(95, q_val))
+
+            res = call_mcp_tool(tool, args)
+            if isinstance(res, dict) and res.get("error"):
+                return {
+                    "tool_handled": True,
+                    "tool_used": tool,
+                    "answer": "⚠️ I couldn't complete that file action. Please check the uploaded file and try again.",
+                }
+
+            out_filename = res.get("filename", "")
+            local_out = res.get("file_path") or res.get("filepath") or os.path.join(gen_dir, out_filename)
+            uid = int(state.get("user_id") or 0)
+            cloud_url = upload_file_to_supabase(local_out, remote_folder=f"generated/user_{uid}", filename=out_filename) if out_filename else None
+            dl_url = cloud_url or (f"/static/generated/{out_filename}" if out_filename else "")
+            preview_type = res.get("preview_type", "binary")
+            friendly = GuardrailsService.friendly_action_name(tool)
+            summary = res.get("summary") or f"{friendly} is ready."
+            extracted_txt = res.get("extracted_text", "")
+            canvas_block = ""
+            if dl_url and preview_type in ("pdf", "image", "docx", "code"):
+                canvas_content = extracted_txt or summary
+                canvas_block = f'\n\n<<<CANVAS:type="{preview_type}" title="{out_filename}" download_url="{dl_url}">>>\n{canvas_content}\n<<<END_CANVAS>>>'
+            extra_ocr = f"\n\n```text\n{extracted_txt[:4000]}\n```" if extracted_txt else ""
+            dl_md = f"\n\n📥 **Download:** [{out_filename}]({dl_url})" if dl_url else ""
+            return {
+                "tool_handled": True,
+                "tool_used": tool,
+                "answer": f"✅ **{friendly}** completed: {summary}{dl_md}{extra_ocr}{canvas_block}",
+            }
+
         return {"tool_handled": False}
 
     @staticmethod
@@ -678,17 +805,18 @@ class LangGraphOrchestrator:
         if "__interrupt__" in result and result["__interrupt__"]:
             intr = result["__interrupt__"][0]
             payload = getattr(intr, "value", intr)
-            action = payload.get("action", "tool") if isinstance(payload, dict) else "tool"
+            action = payload.get("action", "Requested Action") if isinstance(payload, dict) else "Requested Action"
             title = payload.get("title", "") if isinstance(payload, dict) else ""
             return {
-                "answer": f"⏸️ **Human Approval Required:** Ready to run `{action}` (`{title}`).",
+                "answer": f"⏸️ **Ready to generate:** {action} (`{title}`). Review or customize below.",
                 "audio_url": None,
                 "requires_approval": True,
                 "thread_id": thread_id,
                 "pending_action": payload,
             }
+        raw_answer = result.get("answer", "I'm sorry, I couldn't generate a response.")
         return {
-            "answer": result.get("answer", "I'm sorry, I couldn't generate a response."),
+            "answer": GuardrailsService.sanitize_output(raw_answer),
             "audio_url": result.get("audio_url"),
         }
 
@@ -703,6 +831,7 @@ class LangGraphOrchestrator:
         mode: str = "natural",
         approval_mode: str = "auto",
         thread_id: Optional[str] = None,
+        attachment_paths: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         active_thread_id = thread_id or str(uuid.uuid4())
         result = self.graph.invoke(
@@ -715,6 +844,7 @@ class LangGraphOrchestrator:
                 "custom_instructions": custom_instructions,
                 "mode": mode,
                 "approval_mode": approval_mode,
+                "attachment_paths": attachment_paths or [],
             },
             config={"configurable": {"thread_id": active_thread_id}},
         )

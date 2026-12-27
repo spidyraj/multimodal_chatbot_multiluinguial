@@ -1,4 +1,5 @@
 import os
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import jwt, JWTError
@@ -8,8 +9,15 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from db.session import get_db
 
-# Security Configuration
-SECRET_KEY = os.getenv("JWT_SECRET_KEY") or os.getenv("SECRET_KEY", "your-super-secret-key-change-me")
+# Security Configuration (never fall back to a hardcoded static secret)
+_env_secret = (os.getenv("JWT_SECRET_KEY") or os.getenv("SECRET_KEY") or "").strip()
+if _env_secret:
+    SECRET_KEY = _env_secret
+elif os.getenv("ENVIRONMENT", "").lower() == "production" or os.getenv("RENDER") or os.getenv("VERCEL"):
+    raise RuntimeError("JWT_SECRET_KEY environment variable must be set in production.")
+else:
+    print("WARNING: JWT_SECRET_KEY not set. Using an ephemeral secret for this process.")
+    SECRET_KEY = secrets.token_urlsafe(32)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 1 week
 

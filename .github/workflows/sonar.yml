@@ -1,0 +1,68 @@
+name: SonarQube / SonarCloud Code Quality
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar-analysis:
+    name: Tests, Coverage & Sonar Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Required for accurate blame & new-code detection
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Run Backend tests with coverage
+        continue-on-error: true
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./test_ci.db
+          JWT_SECRET_KEY: ci-test-only-not-a-real-secret-value
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-cov
+          pip install -r requirements.txt || true
+          pytest tests/ --cov=. --cov-report=xml:coverage.xml --cov-fail-under=0 || true
+
+      - name: Run MCP Server tests with coverage
+        continue-on-error: true
+        working-directory: MCP SERVER
+        run: |
+          pip install pytest pytest-cov
+          pip install -r requirements.txt || true
+          pytest tests/ --cov=tools --cov-report=xml:coverage.xml --cov-fail-under=0 || true
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend Typecheck & ESLint
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run lint
+
+      - name: SonarCloud / SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # Uncomment SONAR_HOST_URL only if using self-hosted SonarQube instead of SonarCloud:
+          # SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}

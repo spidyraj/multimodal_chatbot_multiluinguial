@@ -37,7 +37,7 @@ async def upload_audio(
     current_user: User = Depends(get_current_user),
 ):
     """Upload an audio file, transcribe it with Whisper, and return summary + session_id for chat."""
-    safe_filename = os.path.basename(file.filename)
+    safe_filename = os.path.basename(file.filename or "audio.mp3")
     ext = os.path.splitext(safe_filename)[1].lower()
     if ext not in ALLOWED_AUDIO_EXTENSIONS:
         raise HTTPException(
@@ -52,7 +52,7 @@ async def upload_audio(
                 status_code=400,
                 detail=f"Audio file exceeds maximum allowed size of 50MB."
             )
-        result = audio_service.process_audio(file_bytes, safe_filename, language)
+        result = audio_service.process_audio(file_bytes, safe_filename, language, user_id=current_user.id)
         return result
     except HTTPException:
         raise
@@ -72,7 +72,8 @@ async def audio_chat(
             session_id=request.session_id,
             question=request.question,
             chat_history=request.chat_history,
-            language=request.language
+            language=request.language,
+            user_id=current_user.id,
         )
         # Persist Q&A to MongoDB & Redis (per-user, per-session)
         conv = mongo_get_or_create_conversation(current_user.id, title="audio")

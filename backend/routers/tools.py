@@ -17,7 +17,7 @@ from langchain_groq import ChatGroq
 from services.mcp_client import call_mcp_tool
 from services.guardrails_service import GuardrailsService
 from services.storage_service import upload_file_to_supabase, upload_bytes_to_supabase
-from db.mongo import mongo_record_file_artifact
+from db.mongo import mongo_record_file_artifact, mongo_list_file_artifacts
 
 router = APIRouter()
 
@@ -43,6 +43,15 @@ class CodeExecuteRequest(BaseModel):
 class SkillGenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=2000)
 
+@router.get("/artifacts")
+def list_user_artifacts(
+    limit: int = 100,
+    current_user: User = Depends(get_current_user),
+):
+    """List generated and uploaded file artifacts for the current user."""
+    return {"artifacts": mongo_list_file_artifacts(current_user.id, limit=limit)}
+
+
 @router.post("/generate/pdf")
 def generate_pdf(
     req: PDFGenerateRequest,
@@ -50,7 +59,8 @@ def generate_pdf(
 ):
     """Generate free PDF document."""
     try:
-        return call_mcp_tool("generate_pdf", {"title": req.title, "content": req.content, "table_data": req.table_data})
+        res = call_mcp_tool("generate_pdf", {"title": req.title, "content": req.content, "table_data": req.table_data})
+        return _publish_generated_urls(current_user.id, "generate_pdf", res) if isinstance(res, dict) and res.get("filename") else res
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF generation failed: {str(e)}")
 
@@ -61,7 +71,8 @@ def generate_excel(
 ):
     """Generate free Excel workbook (.xlsx)."""
     try:
-        return call_mcp_tool("generate_excel", {"title": req.title, "sheets_data": req.sheets_data})
+        res = call_mcp_tool("generate_excel", {"title": req.title, "sheets_data": req.sheets_data})
+        return _publish_generated_urls(current_user.id, "generate_excel", res) if isinstance(res, dict) and res.get("filename") else res
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Excel generation failed: {str(e)}")
 
@@ -72,7 +83,8 @@ def generate_docx(
 ):
     """Generate free Word document (.docx)."""
     try:
-        return call_mcp_tool("generate_docx", {"title": req.title, "content": req.content})
+        res = call_mcp_tool("generate_docx", {"title": req.title, "content": req.content})
+        return _publish_generated_urls(current_user.id, "generate_docx", res) if isinstance(res, dict) and res.get("filename") else res
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Docx generation failed: {str(e)}")
 
@@ -112,14 +124,23 @@ def execute_code(
                 "duration_ms": 0,
                 "status": "preview",
             }
+        safe_js_env = {
+            "PATH": os.environ.get("PATH", ""),
+            "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+            "TEMP": os.environ.get("TEMP", ""),
+            "TMP": os.environ.get("TMP", ""),
+        }
         start_time = time.perf_counter()
         try:
-            proc = subprocess.run(
-                [node_bin, "-e", req.code],
-                capture_output=True,
-                text=True,
-                timeout=max(1, min(req.timeout or 5, 10)),
-            )
+            with tempfile.TemporaryDirectory(prefix="qv_js_") as js_dir:
+                proc = subprocess.run(
+                    [node_bin, "-e", req.code],
+                    cwd=js_dir,
+                    env=safe_js_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=max(1, min(req.timeout or 5, 10)),
+                )
             return {
                 "success": proc.returncode == 0,
                 "stdout": proc.stdout,
@@ -453,7 +474,7 @@ async def inspect_uploaded_file(
             if ocr_txt and ocr_txt != "(No readable text detected by OCR.)":
                 parsed["extracted_text"] = ocr_txt[:24000]
                 parsed["can_read"] = True
-                parsed["note"] = "Text extracted via free MCP OCR."
+                parsed["note"] = "Text extracted via built-in OCR."
         except Exception:
             pass
 
@@ -467,6 +488,7 @@ async def inspect_uploaded_file(
         "sandboxed": True,
         "extracted_text": parsed.get("extracted_text", ""),
         "download_url": final_upload_url,
+        "local_path": saved_path,
         "note": parsed.get("note", ""),
     }
 
@@ -633,7 +655,7 @@ async def _prepare_utility_invocation(
         args["dpi"] = int(opts.get("dpi") or 180)
         args["output_format"] = str(opts.get("output_format") or "txt")
     else:
-        raise HTTPException(status_code=400, detail=f"Unknown utility tool '{tool_name}'.")
+        raise HTTPException(status_code=400, detail="Unsupported document utility requested.")
 
     return tool_name, args, saved_paths
 

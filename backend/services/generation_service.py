@@ -157,7 +157,7 @@ class GenerationService:
                         try:
                             if cell.value:
                                 max_len = max(max_len, len(str(cell.value)))
-                        except:
+                        except Exception:
                             pass
                     ws.column_dimensions[col_letter].width = max(max_len + 3, 12)
 
@@ -171,6 +171,7 @@ class GenerationService:
                     for row in rows:
                         f.write(",".join(f'"{v}"' for v in row) + "\n")
             filename = os.path.basename(csv_path)
+            filepath = csv_path
 
         return {
             "filename": filename,

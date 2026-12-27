@@ -53,7 +53,7 @@ function BubbleShareMenu({ content }: { content: string }) {
           <div className="absolute bottom-9 left-0 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-1.5 z-50 min-w-[150px]">
             <button
               onClick={() => {
-                window.open(`https://wa.me/?text=${encodeURIComponent(content.slice(0, 1500))}`, '_blank');
+                window.open(`https://wa.me/?text=${encodeURIComponent(content.slice(0, 1500))}`, '_blank', 'noopener,noreferrer');
                 setOpen(false);
               }}
               className="w-full text-left px-4 py-2.5 text-[11px] text-emerald-400 hover:bg-zinc-800 flex items-center gap-2 font-semibold transition-all cursor-pointer"
@@ -62,7 +62,7 @@ function BubbleShareMenu({ content }: { content: string }) {
             </button>
             <button
               onClick={() => {
-                window.open(`https://mail.google.com/mail/?view=cm&su=${encodeURIComponent('AI Response')}&body=${encodeURIComponent(content.slice(0, 3000))}`, '_blank');
+                window.open(`https://mail.google.com/mail/?view=cm&su=${encodeURIComponent('AI Response')}&body=${encodeURIComponent(content.slice(0, 3000))}`, '_blank', 'noopener,noreferrer');
                 setOpen(false);
               }}
               className="w-full text-left px-4 py-2.5 text-[11px] text-rose-400 hover:bg-zinc-800 flex items-center gap-2 font-semibold transition-all cursor-pointer"
@@ -253,16 +253,71 @@ export default function MessageList({
       {/* Upload Zone / Header Content */}
       {children}
 
-      {/* Empty State 3D Assistant Mascot */}
+      {/* Empty State 3D Assistant Mascot + Interactive Feature Starters */}
       {messages.length === 0 && (
-        <div className="max-w-xl mx-auto mt-6 mb-4 flex flex-col items-center text-center px-6 py-7 glass-card rounded-2xl animate-in fade-in duration-300 relative z-10">
-          <AssistantMascot3D size="lg" mood="wave" theme={appTheme} />
-          <h3 className="mt-3 text-lg font-bold text-white tracking-tight">
-            Hi, I&apos;m Vault — Your AI Assistant
-          </h3>
-          <p className="mt-1.5 text-sm text-zinc-400 max-w-md leading-relaxed">
-            Ask me anything in chat, or ask me to generate charts, PDFs, Excel workbooks, Word docs, and run Python code.
-          </p>
+        <div className="max-w-3xl mx-auto mt-4 mb-4 flex flex-col items-center text-center px-4 sm:px-6 py-7 glass-card rounded-3xl qv-tab-enter relative z-10 space-y-6">
+          <div className="flex flex-col items-center">
+            <AssistantMascot3D size="lg" mood="wave" theme={appTheme} />
+            <h3 className="mt-3 text-xl font-bold text-white tracking-tight">
+              Hi, I&apos;m Vault — What shall we build today?
+            </h3>
+            <p className="mt-1.5 text-sm text-zinc-400 max-w-lg leading-relaxed">
+              Ask anything, attach files to transform or summarize, or pick a quick starter below to jump straight in.
+            </p>
+          </div>
+
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-left">
+            {[
+              {
+                title: 'PDF Briefing',
+                desc: 'Create a styled report with tables',
+                accent: 'hover:border-rose-500/50 text-rose-300',
+                prompt: 'Create a concise 1-page PDF briefing on renewable energy trends with a comparison table',
+              },
+              {
+                title: 'Excel Workbook',
+                desc: 'Generate structured spreadsheets',
+                accent: 'hover:border-emerald-500/50 text-emerald-300',
+                prompt: 'Create an Excel spreadsheet comparing major cloud providers across compute, storage, and pricing',
+              },
+              {
+                title: 'PowerPoint Deck',
+                desc: 'Themed presentation slides',
+                accent: 'hover:border-orange-500/50 text-orange-300',
+                prompt: 'Create a 5-slide presentation on designing scalable AI applications',
+              },
+              {
+                title: 'Web Search',
+                desc: 'Latest news with cited links',
+                accent: 'hover:border-cyan-500/50 text-cyan-300',
+                prompt: 'Search the latest developments in multimodal AI assistants and cite sources',
+              },
+              {
+                title: 'Python Sandbox',
+                desc: 'Run & verify code safely',
+                accent: 'hover:border-indigo-500/50 text-indigo-300',
+                prompt: 'Run Python code to generate the first 15 Fibonacci numbers and calculate their sum',
+              },
+              {
+                title: 'File Utilities',
+                desc: 'Merge, split, OCR & compress PDFs',
+                accent: 'hover:border-purple-500/50 text-purple-300',
+                prompt: 'Explain what I can do with PDFs and images in the Utility Suite and via chat attachments',
+              },
+            ].map((item) => (
+              <button
+                key={item.title}
+                type="button"
+                onClick={() => onEditQuestion?.(item.prompt)}
+                className={`group p-3.5 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 hover:bg-zinc-900/90 transition-all duration-200 hover:-translate-y-0.5 text-left cursor-pointer ${item.accent}`}
+              >
+                <div className="text-xs font-bold">{item.title}</div>
+                <div className="text-[11px] text-zinc-400 mt-0.5 group-hover:text-zinc-300 transition-colors">
+                  {item.desc}
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -328,8 +383,8 @@ export default function MessageList({
                         <span className="text-xs sm:text-sm font-semibold text-white">
                           {msg.pendingAction.title}
                         </span>
-                        <span className="text-[11px] font-mono text-zinc-400">
-                          ({msg.pendingAction.action})
+                        <span className="text-[11px] font-medium text-indigo-300/90">
+                          • {msg.pendingAction.action.includes('_') ? 'Ready' : msg.pendingAction.action}
                         </span>
                       </div>
                       <button
@@ -461,7 +516,7 @@ export default function MessageList({
                             } catch {
                               /* fallback */
                             }
-                            window.open(fullUrl, '_blank');
+                            window.open(fullUrl, '_blank', 'noopener,noreferrer');
                           }}
                           className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                         >

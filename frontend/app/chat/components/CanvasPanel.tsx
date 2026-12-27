@@ -1,8 +1,8 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X, Play, Copy, Check, FileText, Code2,
-  Table, Loader2, Terminal, Sparkles, Eye, Download, Presentation
+  Table, Loader2, Terminal, Sparkles, Eye, Download, Presentation, Palette
 } from 'lucide-react';
 
 export interface CanvasArtifact {
@@ -39,6 +39,9 @@ export default function CanvasPanel({
   const [copied, setCopied] = useState(false);
   const [viewMode, setViewMode] = useState<'code' | 'preview'>('code');
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [pptxTheme, setPptxTheme] = useState<'midnight' | 'executive' | 'emerald' | 'sunset' | 'minimal'>('midnight');
+  const [excelTheme, setExcelTheme] = useState<'ocean' | 'emerald' | 'slate' | 'amber'>('ocean');
+  const [docTheme, setDocTheme] = useState<'classic' | 'serif' | 'blue' | 'dark'>('classic');
 
   const langLower = (artifact?.language || 'python').toLowerCase();
   const hasPythonBackend = /(?:from\s+flask|import\s+flask|FastAPI\s*\(|import\s+uvicorn|\bdef\s+\w+\s*\()/i.test(activeCode);
@@ -63,8 +66,8 @@ export default function CanvasPanel({
       return `<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1020;">${code}</body></html>`;
     }
     if (lang === 'markdown' || lang === 'md') {
-      const escaped = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return `<!DOCTYPE html><html><head><script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"><\/script><style>body{font-family:system-ui,sans-serif;padding:24px;background:#0b1020;color:#e2e8f0;line-height:1.65;}pre,code{background:#1e293b;padding:2px 6px;border-radius:6px;}pre{padding:12px;overflow:auto;}a{color:#38bdf8;}</style></head><body><div id="md"></div><script>document.getElementById('md').innerHTML=marked.parse(\`${escaped.replace(/`/g, '\\`')}\`);<\/script></body></html>`;
+      const safeJson = JSON.stringify(code).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+      return `<!DOCTYPE html><html><head><script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"><\/script><style>body{font-family:system-ui,sans-serif;padding:24px;background:#0b1020;color:#e2e8f0;line-height:1.65;}pre,code{background:#1e293b;padding:2px 6px;border-radius:6px;}pre{padding:12px;overflow:auto;}a{color:#38bdf8;}</style></head><body><div id="md"></div><script>document.getElementById('md').innerHTML=marked.parse(${safeJson});<\/script></body></html>`;
     }
     if (lang === 'jsx' || lang === 'tsx' || lang === 'react') {
       const cleanedCode = code
@@ -168,6 +171,23 @@ export default function CanvasPanel({
     };
   }, [artifact, cleanApiUrl]);
 
+  const excelRows = useMemo(() => (artifact?.type === 'excel' ? parseTableRows(activeCode) : []), [artifact?.type, activeCode]);
+  const pptxSlides = useMemo(() => (artifact?.type === 'pptx' ? parseSlides(activeCode) : []), [artifact?.type, activeCode]);
+  const previewSrcDoc = useMemo(
+    () => (isFrontendPreviewable && viewMode === 'preview' ? buildPreviewDoc(previewCode, previewLang) : ''),
+    [isFrontendPreviewable, viewMode, previewCode, previewLang]
+  );
+
+  // Close Canvas smoothly on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !artifact) return null;
 
   const authHeaders = (extra?: Record<string, string>) => ({
@@ -197,7 +217,7 @@ export default function CanvasPanel({
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = artifact.downloadUrl.split('/').pop() || `${safeTitle}.${artifact.type}`;
+          a.download = artifact.downloadUrl.split('?')[0].split('/').pop() || `${safeTitle}.${artifact.type}`;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -205,7 +225,7 @@ export default function CanvasPanel({
           return;
         }
       } catch {
-        window.open(`${cleanApiUrl()}${artifact.downloadUrl}`, '_blank');
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
         return;
       }
     }
@@ -231,7 +251,10 @@ export default function CanvasPanel({
         if (genRes.ok) {
           const genData = await genRes.json();
           if (genData.download_url) {
-            const fileRes = await fetch(`${cleanApiUrl()}${genData.download_url}`);
+            const dlTarget = /^https?:\/\//i.test(genData.download_url)
+              ? genData.download_url
+              : `${cleanApiUrl()}${genData.download_url}`;
+            const fileRes = await fetch(dlTarget);
             if (fileRes.ok) {
               const blob = await fileRes.blob();
               const url = URL.createObjectURL(blob);
@@ -327,9 +350,9 @@ export default function CanvasPanel({
     <>
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-40 animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-40 qv-fade-in"
       />
-      <aside className="fixed inset-y-0 right-0 w-full sm:w-[500px] lg:w-[600px] xl:w-[640px] max-w-full h-full border-l border-zinc-800 bg-zinc-950 flex flex-col z-50 shadow-2xl animate-in slide-in-from-right duration-300">
+      <aside className="fixed inset-y-0 right-0 w-full sm:w-[500px] lg:w-[600px] xl:w-[640px] max-w-full h-full border-l border-zinc-800/90 bg-zinc-950/98 flex flex-col z-50 shadow-2xl qv-slide-in-right">
       {/* Top Header */}
       <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between gap-3 bg-zinc-900/60">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -421,6 +444,81 @@ export default function CanvasPanel({
         <span className="text-[11px] font-mono text-zinc-500">{activeCode.length} chars</span>
       </div>
 
+      {/* Artifact Theme Selector Bar (for PPTX, Excel, Word/Document) */}
+      {viewMode === 'preview' &&
+        (artifact.type === 'pptx' ||
+          artifact.type === 'excel' ||
+          artifact.type === 'docx' ||
+          artifact.type === 'document' ||
+          (artifact.type === 'pdf' && !pdfBlobUrl)) && (
+          <div className="px-5 py-2 bg-zinc-900/60 border-b border-zinc-800/60 flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="flex items-center gap-1 text-zinc-400 font-semibold">
+              <Palette size={12} className="text-indigo-400" /> Theme:
+            </span>
+            {artifact.type === 'pptx' &&
+              ([
+                ['midnight', 'Midnight'],
+                ['executive', 'Executive'],
+                ['emerald', 'Emerald'],
+                ['sunset', 'Sunset'],
+                ['minimal', 'Minimal'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPptxTheme(id)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-all ${
+                    pptxTheme === id
+                      ? 'bg-indigo-600/30 border-indigo-400 text-indigo-200'
+                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            {artifact.type === 'excel' &&
+              ([
+                ['ocean', 'Ocean Blue'],
+                ['emerald', 'Emerald'],
+                ['slate', 'Slate Dark'],
+                ['amber', 'Warm Amber'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setExcelTheme(id)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-all ${
+                    excelTheme === id
+                      ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200'
+                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            {(artifact.type === 'docx' || artifact.type === 'document' || (artifact.type === 'pdf' && !pdfBlobUrl)) &&
+              ([
+                ['classic', 'Classic Paper'],
+                ['serif', 'Modern Serif'],
+                ['blue', 'Executive Blue'],
+                ['dark', 'Dark Reader'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setDocTheme(id)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold border cursor-pointer transition-all ${
+                    docTheme === id
+                      ? 'bg-indigo-600/30 border-indigo-400 text-indigo-200'
+                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+          </div>
+        )}
+
       {/* Editor & Content View */}
       <div className="flex-1 overflow-hidden flex flex-col p-4 bg-zinc-950 font-mono text-xs">
         {viewMode === 'preview' && artifact.type === 'image' && artifact.downloadUrl ? (
@@ -457,32 +555,40 @@ export default function CanvasPanel({
             src={pdfBlobUrl}
             className="flex-1 w-full bg-white rounded-2xl border border-zinc-800"
           />
-        ) : viewMode === 'preview' && artifact.type === 'excel' ? (
-          <div className="flex-1 overflow-auto rounded-2xl border border-zinc-300 bg-white font-sans shadow-xl">
+        ) : viewMode === 'preview' && artifact.type === 'excel' ? (() => {
+          const excelStyles = {
+            ocean: { wrap: 'bg-white border-zinc-300', header: 'bg-[#2563EB] text-white', zebra: 'bg-slate-50 text-zinc-800', cell: 'bg-white text-zinc-800', idx: 'bg-zinc-100 text-zinc-500 border-slate-200' },
+            emerald: { wrap: 'bg-white border-emerald-200', header: 'bg-[#059669] text-white', zebra: 'bg-emerald-50/60 text-zinc-800', cell: 'bg-white text-zinc-800', idx: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+            slate: { wrap: 'bg-slate-950 border-slate-700', header: 'bg-sky-600 text-white', zebra: 'bg-slate-900 text-slate-200', cell: 'bg-slate-950 text-slate-200', idx: 'bg-slate-900 text-slate-400 border-slate-800' },
+            amber: { wrap: 'bg-white border-amber-200', header: 'bg-[#D97706] text-white', zebra: 'bg-amber-50/60 text-zinc-800', cell: 'bg-white text-zinc-800', idx: 'bg-amber-50 text-amber-800 border-amber-200' },
+          }[excelTheme];
+          const rows = excelRows;
+          return (
+          <div className={`flex-1 overflow-auto rounded-2xl border font-sans shadow-xl ${excelStyles.wrap}`}>
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-zinc-100 border-b border-zinc-300 text-zinc-500 font-mono text-[11px]">
-                  <th className="px-2.5 py-1.5 border-r border-zinc-300 w-10 text-center"></th>
-                  {(parseTableRows(activeCode)[0] || []).map((_, cIdx) => (
-                    <th key={cIdx} className="px-3 py-1.5 border-r border-zinc-300 text-center font-semibold">
+                <tr className={`border-b font-mono text-[11px] ${excelStyles.idx}`}>
+                  <th className="px-2.5 py-1.5 border-r border-inherit w-10 text-center"></th>
+                  {(rows[0] || []).map((_, cIdx) => (
+                    <th key={cIdx} className="px-3 py-1.5 border-r border-inherit text-center font-semibold">
                       {String.fromCharCode(65 + (cIdx % 26))}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {parseTableRows(activeCode).map((row, rIdx) => (
+                {rows.map((row, rIdx) => (
                   <tr
                     key={rIdx}
                     className={
                       rIdx === 0
-                        ? 'bg-[#3B82F6] text-white font-bold'
+                        ? `${excelStyles.header} font-bold`
                         : rIdx % 2 === 0
-                        ? 'bg-slate-50 text-zinc-800'
-                        : 'bg-white text-zinc-800'
+                        ? excelStyles.zebra
+                        : excelStyles.cell
                     }
                   >
-                    <td className="px-2.5 py-2 border-b border-r border-slate-200 bg-zinc-100 text-zinc-500 font-mono text-center w-10">
+                    <td className={`px-2.5 py-2 border-b border-r font-mono text-center w-10 ${excelStyles.idx}`}>
                       {rIdx + 1}
                     </td>
                     {row.map((cell, cIdx) => {
@@ -490,7 +596,7 @@ export default function CanvasPanel({
                       return (
                         <td
                           key={cIdx}
-                          className={`px-3 py-2 border-b border-r border-slate-200 whitespace-nowrap ${
+                          className={`px-3 py-2 border-b border-r border-inherit whitespace-nowrap ${
                             isNum ? 'text-right font-mono' : 'text-left'
                           }`}
                         >
@@ -503,22 +609,32 @@ export default function CanvasPanel({
               </tbody>
             </table>
           </div>
-        ) : viewMode === 'preview' && artifact.type === 'pptx' ? (
+          );
+        })() : viewMode === 'preview' && artifact.type === 'pptx' ? (() => {
+          const slideStyles = {
+            midnight: { cover: 'bg-[#0F172A] border-slate-700', slide: 'bg-[#111827] border-slate-700/80', tag: 'text-indigo-400', title: 'text-slate-50', h: 'text-[#60A5FA]', body: 'text-slate-200', bar: 'bg-indigo-500' },
+            executive: { cover: 'bg-white border-indigo-200', slide: 'bg-white border-slate-200', tag: 'text-indigo-600', title: 'text-[#1E1B4B]', h: 'text-[#1E1B4B]', body: 'text-slate-700', bar: 'bg-indigo-600' },
+            emerald: { cover: 'bg-[#064E3B] border-emerald-700', slide: 'bg-[#022C22] border-emerald-800', tag: 'text-emerald-300', title: 'text-white', h: 'text-emerald-300', body: 'text-emerald-50', bar: 'bg-emerald-400' },
+            sunset: { cover: 'bg-[#1C1917] border-orange-800/70', slide: 'bg-[#292524] border-orange-900/60', tag: 'text-orange-400', title: 'text-orange-50', h: 'text-amber-300', body: 'text-stone-200', bar: 'bg-gradient-to-r from-orange-500 to-rose-500' },
+            minimal: { cover: 'bg-slate-50 border-slate-300', slide: 'bg-slate-50 border-slate-200', tag: 'text-slate-500', title: 'text-slate-900', h: 'text-slate-900', body: 'text-slate-700', bar: 'bg-slate-900' },
+          }[pptxTheme];
+          return (
           <div className="flex-1 overflow-y-auto space-y-4 pr-1 font-sans custom-scrollbar">
-            {/* Cover Slide matching python-pptx */}
-            <div className="aspect-video rounded-xl bg-[#0F172A] border border-slate-700 p-8 flex flex-col justify-center shadow-xl">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-indigo-400 mb-2">
+            <div className={`relative overflow-hidden aspect-video rounded-xl border p-8 flex flex-col justify-center shadow-xl ${slideStyles.cover}`}>
+              <div className={`absolute top-0 inset-x-0 h-1.5 ${slideStyles.bar}`} />
+              <span className={`text-[10px] font-mono uppercase tracking-widest mb-2 ${slideStyles.tag}`}>
                 Slide 1 • Cover
               </span>
-              <h3 className="text-2xl font-bold text-slate-50 leading-tight">{artifact.title}</h3>
+              <h3 className={`text-2xl font-bold leading-tight ${slideStyles.title}`}>{artifact.title}</h3>
             </div>
-            {parseSlides(activeCode).map((slide, idx) => (
-              <div key={idx} className="aspect-video rounded-xl bg-[#111827] border border-slate-700/80 p-7 flex flex-col justify-start shadow-xl">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+            {pptxSlides.map((slide, idx) => (
+              <div key={idx} className={`relative overflow-hidden aspect-video rounded-xl border p-7 flex flex-col justify-start shadow-xl ${slideStyles.slide}`}>
+                <div className={`absolute top-0 inset-x-0 h-1 ${slideStyles.bar} opacity-75`} />
+                <span className={`text-[10px] font-mono uppercase tracking-wider ${slideStyles.tag}`}>
                   Slide {idx + 2}
                 </span>
-                <h4 className="text-xl font-bold text-[#60A5FA] mt-1 mb-4">{slide.title}</h4>
-                <ul className="space-y-2 list-disc pl-6 text-sm text-slate-200">
+                <h4 className={`text-xl font-bold mt-1 mb-4 ${slideStyles.h}`}>{slide.title}</h4>
+                <ul className={`space-y-2 list-disc pl-6 text-sm ${slideStyles.body}`}>
                   {slide.bullets.map((b, bIdx) => (
                     <li key={bIdx}>{b}</li>
                   ))}
@@ -526,37 +642,46 @@ export default function CanvasPanel({
               </div>
             ))}
           </div>
-        ) : viewMode === 'preview' && (artifact.type === 'docx' || artifact.type === 'document' || artifact.type === 'pdf') ? (
-          <div className="flex-1 overflow-y-auto rounded-2xl bg-zinc-900/70 p-4 md:p-6 font-sans custom-scrollbar">
-            <div className="bg-white text-zinc-800 rounded-md shadow-2xl border border-zinc-200 max-w-[680px] mx-auto px-8 py-10 space-y-3 leading-relaxed">
-              <h1 className="text-2xl font-bold text-[#1e1b4b] text-center">{artifact.title}</h1>
-              <div className="h-[2px] w-full bg-[#6366f1] mb-4" />
+          );
+        })() : viewMode === 'preview' && (artifact.type === 'docx' || artifact.type === 'document' || artifact.type === 'pdf') ? (() => {
+          const docStyles = {
+            classic: { page: 'bg-white text-zinc-800 border-zinc-200 font-sans', title: 'text-[#1e1b4b]', rule: 'bg-[#6366f1]', h1: 'text-[#1e1b4b]', h2: 'text-[#312e81]', h3: 'text-indigo-700', body: 'text-zinc-700' },
+            serif: { page: 'bg-[#FAF8F5] text-stone-800 border-stone-300 font-serif', title: 'text-stone-900', rule: 'bg-stone-800', h1: 'text-stone-900', h2: 'text-stone-800', h3: 'text-stone-700', body: 'text-stone-700' },
+            blue: { page: 'bg-white text-slate-800 border-blue-200 font-sans', title: 'text-blue-950', rule: 'bg-blue-600', h1: 'text-blue-900', h2: 'text-blue-800', h3: 'text-blue-700', body: 'text-slate-700' },
+            dark: { page: 'bg-slate-900 text-slate-200 border-slate-700 font-sans', title: 'text-white', rule: 'bg-cyan-500', h1: 'text-cyan-300', h2: 'text-indigo-300', h3: 'text-sky-400', body: 'text-slate-300' },
+          }[docTheme];
+          return (
+          <div className="flex-1 overflow-y-auto rounded-2xl bg-zinc-900/70 p-4 md:p-6 custom-scrollbar">
+            <div className={`rounded-md shadow-2xl border max-w-[680px] mx-auto px-8 py-10 space-y-3 leading-relaxed ${docStyles.page}`}>
+              <h1 className={`text-2xl font-bold text-center ${docStyles.title}`}>{artifact.title}</h1>
+              <div className={`h-[2px] w-full mb-4 ${docStyles.rule}`} />
               {activeCode.split('\n').map((line, i) => {
                 const t = line.trim();
                 const renderInline = (txt: string) =>
                   txt.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, idx) =>
                     part.startsWith('**') && part.endsWith('**') ? (
-                      <strong key={idx} className="font-semibold text-zinc-900">{part.slice(2, -2)}</strong>
+                      <strong key={idx} className="font-semibold">{part.slice(2, -2)}</strong>
                     ) : part.startsWith('`') && part.endsWith('`') ? (
-                      <code key={idx} className="px-1 py-0.5 rounded bg-zinc-100 text-indigo-700 font-mono text-xs">{part.slice(1, -1)}</code>
+                      <code key={idx} className="px-1 py-0.5 rounded bg-zinc-500/15 text-indigo-500 font-mono text-xs">{part.slice(1, -1)}</code>
                     ) : (
                       <span key={idx}>{part}</span>
                     )
                   );
                 if (!t || /^[-*_]{3,}$/.test(t)) return <div key={i} className="h-2" />;
-                if (t.startsWith('# ')) return <h2 key={i} className="text-lg font-bold text-[#1e1b4b] pt-2">{renderInline(t.slice(2))}</h2>;
-                if (t.startsWith('## ')) return <h3 key={i} className="text-base font-bold text-[#312e81] pt-1">{renderInline(t.slice(3))}</h3>;
-                if (t.startsWith('### ')) return <h4 key={i} className="text-sm font-bold text-indigo-700">{renderInline(t.slice(4))}</h4>;
-                if (t.startsWith('- ') || t.startsWith('* ')) return <li key={i} className="ml-5 list-disc text-sm text-zinc-700">{renderInline(t.slice(2))}</li>;
-                return <p key={i} className="text-sm text-zinc-700">{renderInline(t)}</p>;
+                if (t.startsWith('# ')) return <h2 key={i} className={`text-lg font-bold pt-2 ${docStyles.h1}`}>{renderInline(t.slice(2))}</h2>;
+                if (t.startsWith('## ')) return <h3 key={i} className={`text-base font-bold pt-1 ${docStyles.h2}`}>{renderInline(t.slice(3))}</h3>;
+                if (t.startsWith('### ')) return <h4 key={i} className={`text-sm font-bold ${docStyles.h3}`}>{renderInline(t.slice(4))}</h4>;
+                if (t.startsWith('- ') || t.startsWith('* ')) return <li key={i} className={`ml-5 list-disc text-sm ${docStyles.body}`}>{renderInline(t.slice(2))}</li>;
+                return <p key={i} className={`text-sm ${docStyles.body}`}>{renderInline(t)}</p>;
               })}
             </div>
           </div>
-        ) : isFrontendPreviewable && viewMode === 'preview' ? (
+          );
+        })() : isFrontendPreviewable && viewMode === 'preview' ? (
           <iframe
             title="Live Frontend Preview"
             sandbox="allow-scripts"
-            srcDoc={buildPreviewDoc(previewCode, previewLang)}
+            srcDoc={previewSrcDoc}
             className="flex-1 w-full bg-white rounded-2xl border border-zinc-800"
           />
         ) : (

@@ -39,7 +39,14 @@ def _png_bytes(size=(200, 100)) -> bytes:
     return buf.getvalue()
 
 
-def test_inspect_file_text_and_pdf_and_image():
+def test_inspect_file_text_and_pdf_and_image(monkeypatch):
+    import routers.tools as tools_mod
+
+    monkeypatch.setattr(tools_mod, "upload_bytes_to_supabase", lambda *a, **kw: None)
+    monkeypatch.setattr(tools_mod, "upload_file_to_supabase", lambda *a, **kw: None)
+    monkeypatch.setattr(tools_mod, "mongo_record_file_artifact", lambda *a, **kw: None)
+    monkeypatch.setattr(tools_mod, "call_mcp_tool", lambda *a, **kw: {"extracted_text": ""})
+
     res_txt = client.post(
         "/tools/inspect-file",
         files={"file": ("notes.py", b"print('hello sandbox')\n", "text/x-python")},
@@ -71,7 +78,11 @@ def test_inspect_file_text_and_pdf_and_image():
     assert body_img["download_url"].startswith("/static/uploads/")
 
 
-def test_utility_run_merge_and_compress_image_floor():
+def test_utility_run_merge_and_compress_image_floor(monkeypatch):
+    import routers.tools as tools_mod
+
+    monkeypatch.setattr(tools_mod, "upload_file_to_supabase", lambda *a, **kw: None)
+    monkeypatch.setattr(tools_mod, "mongo_record_file_artifact", lambda *a, **kw: None)
     pdf1 = _pdf_bytes("Page One")
     pdf2 = _pdf_bytes("Page Two")
     res_merge = client.post(

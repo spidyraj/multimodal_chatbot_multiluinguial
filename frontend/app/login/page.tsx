@@ -20,7 +20,7 @@ export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [offlineNotice, setOfflineNotice] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const router = useRouter();
 
   const handleDemoLogin = (demoName?: string) => {
@@ -33,16 +33,10 @@ export default function Login() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setOfflineNotice(false);
-
-    // If user enters demo credentials directly, proceed to demo mode
-    if (username.toLowerCase() === 'demo' || username.toLowerCase() === 'test') {
-      handleDemoLogin(username);
-      return;
-    }
+    setErrorMsg('');
 
     const formData = new URLSearchParams();
-    formData.append('username', username);
+    formData.append('username', username.trim());
     formData.append('password', password);
 
     // Clean API URL
@@ -63,15 +57,11 @@ export default function Login() {
         localStorage.setItem('token', data.access_token);
         router.push('/chat');
       } else {
-        alert("Invalid credentials. You can use 'Continue in Demo Mode' below to test locally.");
+        const errData = await res.json().catch(() => ({}));
+        setErrorMsg(errData.detail || "Invalid username or password. You can also try One-Click Demo Mode above.");
       }
-    } catch (err) {
-      console.warn("Backend offline or connection failed. Offering Demo Mode fallback:", err);
-      setOfflineNotice(true);
-      // Automatically allow demo login so user is never blocked
-      setTimeout(() => {
-        handleDemoLogin(username || 'Demo User');
-      }, 1000);
+    } catch {
+      setErrorMsg("Unable to reach the backend server. Please verify it is running or use One-Click Demo Mode above.");
     } finally {
       setIsLoading(false);
     }
@@ -93,10 +83,10 @@ export default function Login() {
           <p className="text-xs text-zinc-400">Welcome back. Please sign in to continue.</p>
         </div>
 
-        {offlineNotice && (
-          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-xs flex items-center gap-2">
+        {errorMsg && (
+          <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-rose-300 text-xs flex items-center gap-2">
             <ShieldCheck size={16} className="shrink-0" />
-            <span>Backend server is offline. Redirecting with Demo Credentials for local testing...</span>
+            <span>{errorMsg}</span>
           </div>
         )}
 

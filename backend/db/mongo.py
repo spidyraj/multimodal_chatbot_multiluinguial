@@ -165,7 +165,7 @@ def list_user_chat_sessions_mongo(user_id: int, limit: int = 50) -> List[Dict[st
         return []
     cursor = (
         db["chat_sessions"]
-        .find({"user_id": user_id}, {"_id": 0})
+        .find({"user_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
         .sort("updated_at", -1)
         .limit(limit)
     )
@@ -185,7 +185,7 @@ def get_session_messages_mongo(user_id: int, session_id: str, limit: int = 200) 
         return []
     cursor = (
         db["chat_messages"]
-        .find({"user_id": user_id, "session_id": session_id}, {"_id": 0})
+        .find({"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}}, {"_id": 0})
         .sort("created_at", 1)
         .limit(limit)
     )
@@ -198,13 +198,20 @@ def get_session_messages_mongo(user_id: int, session_id: str, limit: int = 200) 
 
 
 def delete_user_session_mongo(user_id: int, session_id: str) -> bool:
-    """Delete a user's chat session and its messages from MongoDB."""
+    """Soft-delete a user's chat session and its messages in MongoDB."""
     db = get_mongo_db()
     if db is None:
         return False
-    db["chat_messages"].delete_many({"user_id": user_id, "session_id": session_id})
-    res = db["chat_sessions"].delete_one({"user_id": user_id, "session_id": session_id})
-    return res.deleted_count > 0
+    now = datetime.now(timezone.utc)
+    db["chat_messages"].update_many(
+        {"user_id": user_id, "session_id": session_id},
+        {"$set": {"is_deleted": True, "deleted_at": now}},
+    )
+    res = db["chat_sessions"].update_one(
+        {"user_id": user_id, "session_id": session_id},
+        {"$set": {"is_deleted": True, "deleted_at": now}},
+    )
+    return res.matched_count > 0
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +244,11 @@ def _next_seq(name: str) -> int:
 def _format_mongo_project(doc: Dict[str, Any]) -> Dict[str, Any]:
     db = _require_mongo()
     pid = doc["id"]
-    files = list(db["project_files"].find({"project_id": pid}, {"_id": 0}).sort("created_at", 1))
+    files = list(
+        db["project_files"]
+        .find({"project_id": pid, "is_deleted": {"$ne": True}}, {"_id": 0})
+        .sort("created_at", 1)
+    )
     convs = list(
         db["conversations"]
         .find(
@@ -272,7 +283,11 @@ def _format_mongo_project(doc: Dict[str, Any]) -> Dict[str, Any]:
 
 def mongo_list_projects(user_id: int) -> List[Dict[str, Any]]:
     db = _require_mongo()
-    docs = list(db["projects"].find({"owner_id": user_id}, {"_id": 0}).sort("created_at", -1))
+    docs = list(
+        db["projects"]
+        .find({"owner_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+        .sort("created_at", -1)
+    )
     return [_format_mongo_project(d) for d in docs]
 
 
@@ -304,7 +319,7 @@ def mongo_create_project(
 
 def mongo_get_project(user_id: int, project_id: int) -> Optional[Dict[str, Any]]:
     db = _require_mongo()
-    doc = db["projects"].find_one({"id": project_id, "owner_id": user_id}, {"_id": 0})
+    doc = db["projects"].find_one({"id": project_id, "owner_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     return _format_mongo_project(doc) if doc else None
 
 
@@ -312,13 +327,13 @@ def mongo_update_project(user_id: int, project_id: int, updates: Dict[str, Any])
     db = _require_mongo()
     clean = {k: v for k, v in updates.items() if v is not None}
     if clean:
-        db["projects"].update_one({"id": project_id, "owner_id": user_id}, {"$set": clean})
+        db["projects"].update_one({"id": project_id, "owner_id": user_id, "is_deleted": {"$ne": True}}, {"$set": clean})
     return mongo_get_project(user_id, project_id)
 
 
 def mongo_toggle_project_pin(user_id: int, project_id: int) -> Optional[Dict[str, Any]]:
     db = _require_mongo()
-    doc = db["projects"].find_one({"id": project_id, "owner_id": user_id}, {"_id": 0})
+    doc = db["projects"].find_one({"id": project_id, "owner_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not doc:
         return None
     new_pin = not bool(doc.get("is_pinned", True))
@@ -328,15 +343,23 @@ def mongo_toggle_project_pin(user_id: int, project_id: int) -> Optional[Dict[str
 
 
 def mongo_delete_project(user_id: int, project_id: int) -> bool:
+    """Soft-delete a project, its files, and its conversations in MongoDB."""
     db = _require_mongo()
-    res = db["projects"].delete_one({"id": project_id, "owner_id": user_id})
-    if res.deleted_count == 0:
+    now = datetime.now(timezone.utc)
+    res = db["projects"].update_one(
+        {"id": project_id, "owner_id": user_id, "is_deleted": {"$ne": True}},
+        {"$set": {"is_deleted": True, "is_pinned": False, "deleted_at": now}},
+    )
+    if res.matched_count == 0:
         return False
-    db["project_files"].delete_many({"project_id": project_id})
-    convs = list(db["conversations"].find({"project_id": project_id, "user_id": user_id}, {"id": 1}))
-    for c in convs:
-        db["messages"].delete_many({"conversation_id": c["id"]})
-    db["conversations"].delete_many({"project_id": project_id, "user_id": user_id})
+    db["project_files"].update_many(
+        {"project_id": project_id},
+        {"$set": {"is_deleted": True, "deleted_at": now}},
+    )
+    db["conversations"].update_many(
+        {"project_id": project_id, "user_id": user_id},
+        {"$set": {"is_deleted": True, "is_pinned": False, "deleted_at": now}},
+    )
     return True
 
 
@@ -345,7 +368,10 @@ def get_chat_session_meta_mongo(user_id: int, session_id: str) -> Optional[Dict[
     db = get_mongo_db()
     if db is None:
         return None
-    return db["chat_sessions"].find_one({"user_id": user_id, "session_id": session_id}, {"_id": 0})
+    return db["chat_sessions"].find_one(
+        {"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}},
+        {"_id": 0},
+    )
 
 
 def update_chat_session_title_mongo(user_id: int, session_id: str, new_title: str) -> None:
@@ -385,11 +411,14 @@ def mongo_add_project_files(project_id: int, files_meta: List[Dict[str, Any]]) -
 
 def mongo_delete_project_file(user_id: int, project_id: int, file_id: int) -> bool:
     db = _require_mongo()
-    proj = db["projects"].find_one({"id": project_id, "owner_id": user_id}, {"id": 1})
+    proj = db["projects"].find_one({"id": project_id, "owner_id": user_id, "is_deleted": {"$ne": True}}, {"id": 1})
     if not proj:
         return False
-    res = db["project_files"].delete_one({"id": file_id, "project_id": project_id})
-    return res.deleted_count > 0
+    res = db["project_files"].update_one(
+        {"id": file_id, "project_id": project_id, "is_deleted": {"$ne": True}},
+        {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}},
+    )
+    return res.matched_count > 0
 
 
 def mongo_get_or_create_conversation(
@@ -520,6 +549,7 @@ def mongo_list_conversations(user_id: int) -> List[Dict[str, Any]]:
             "id": c["id"],
             "title": c["title"],
             "project_id": c.get("project_id"),
+            "session_id": c.get("session_id"),
             "is_pinned": bool(c.get("is_pinned", False)),
             "created_at": c["created_at"],
             "message_count": cnt,
@@ -533,7 +563,7 @@ def mongo_toggle_conversation_pin(
     project_id: Optional[int] = None,
 ) -> Optional[Dict[str, Any]]:
     db = _require_mongo()
-    query: Dict[str, Any] = {"id": conv_id, "user_id": user_id}
+    query: Dict[str, Any] = {"id": conv_id, "user_id": user_id, "is_deleted": {"$ne": True}}
     if project_id is not None:
         query["project_id"] = project_id
     doc = db["conversations"].find_one(query, {"_id": 0})
@@ -546,19 +576,26 @@ def mongo_toggle_conversation_pin(
 
 def mongo_update_conversation_title(user_id: int, conv_id: int, title: str) -> Optional[Dict[str, Any]]:
     db = _require_mongo()
-    res = db["conversations"].update_one(
-        {"id": conv_id, "user_id": user_id},
-        {"$set": {"title": title.strip()}},
-    )
-    if res.matched_count == 0:
+    clean_title = title.strip()
+    doc = db["conversations"].find_one({"id": conv_id, "user_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    if not doc:
         return None
-    return {"id": conv_id, "title": title.strip()}
+    db["conversations"].update_one(
+        {"id": conv_id, "user_id": user_id, "is_deleted": {"$ne": True}},
+        {"$set": {"title": clean_title}},
+    )
+    if doc.get("session_id"):
+        db["chat_sessions"].update_one(
+            {"user_id": user_id, "session_id": doc["session_id"]},
+            {"$set": {"title": clean_title[:80], "updated_at": datetime.now(timezone.utc)}},
+        )
+    return {"id": conv_id, "title": clean_title}
 
 
 def mongo_update_conversation_project(user_id: int, conv_id: int, project_id: Optional[int]) -> Optional[Dict[str, Any]]:
     db = _require_mongo()
     res = db["conversations"].update_one(
-        {"id": conv_id, "user_id": user_id},
+        {"id": conv_id, "user_id": user_id, "is_deleted": {"$ne": True}},
         {"$set": {"project_id": project_id}},
     )
     if res.matched_count == 0:
@@ -568,11 +605,24 @@ def mongo_update_conversation_project(user_id: int, conv_id: int, project_id: Op
 
 def mongo_delete_conversation(user_id: int, conv_id: int) -> bool:
     db = _require_mongo()
-    res = db["conversations"].update_one(
+    now = datetime.now(timezone.utc)
+    doc = db["conversations"].find_one({"id": conv_id, "user_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    if not doc:
+        return False
+    db["conversations"].update_one(
         {"id": conv_id, "user_id": user_id},
-        {"$set": {"is_deleted": True, "is_pinned": False}},
+        {"$set": {"is_deleted": True, "is_pinned": False, "deleted_at": now}},
     )
-    return res.matched_count > 0
+    if doc.get("session_id"):
+        db["chat_sessions"].update_one(
+            {"user_id": user_id, "session_id": doc["session_id"]},
+            {"$set": {"is_deleted": True, "deleted_at": now}},
+        )
+        db["chat_messages"].update_many(
+            {"user_id": user_id, "session_id": doc["session_id"]},
+            {"$set": {"is_deleted": True, "deleted_at": now}},
+        )
+    return True
 
 
 def mongo_get_conversation_messages(
@@ -617,9 +667,29 @@ def mongo_record_file_artifact(
         "filename": filename,
         "file_url": file_url,
         "tool": tool,
+        "is_deleted": False,
         "created_at": datetime.now(timezone.utc),
     })
     return str(res.inserted_id)
+
+
+def mongo_list_file_artifacts(user_id: int, limit: int = 100) -> List[Dict[str, Any]]:
+    """List saved file artifact URLs & metadata for a user (newest first)."""
+    db = get_mongo_db()
+    if db is None:
+        return []
+    cursor = (
+        db["file_artifacts"]
+        .find({"user_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+        .sort("created_at", -1)
+        .limit(limit)
+    )
+    items: List[Dict[str, Any]] = []
+    for doc in cursor:
+        if isinstance(doc.get("created_at"), datetime):
+            doc["created_at"] = doc["created_at"].isoformat()
+        items.append(doc)
+    return items
 
 
 def save_audio_session_mongo(
@@ -628,6 +698,7 @@ def save_audio_session_mongo(
     transcript: str,
     segments: List[Dict[str, Any]],
     summary: str,
+    user_id: Optional[int] = None,
 ) -> bool:
     """Persist audio transcription metadata/segments in MongoDB for stateless recovery."""
     db = get_mongo_db()
@@ -638,6 +709,7 @@ def save_audio_session_mongo(
         {
             "$set": {
                 "session_id": session_id,
+                "user_id": user_id,
                 "filename": filename,
                 "transcript": transcript,
                 "segments": segments,
@@ -648,30 +720,6 @@ def save_audio_session_mongo(
         upsert=True,
     )
     return True
-
-
-def get_chat_session_meta_mongo(user_id: int, session_id: str) -> Optional[Dict[str, Any]]:
-    """Return metadata (title, message_count, etc.) for a user's chat session."""
-    db = get_mongo_db()
-    if db is None:
-        return None
-    return db["chat_sessions"].find_one({"user_id": user_id, "session_id": session_id}, {"_id": 0})
-
-
-def update_chat_session_title_mongo(user_id: int, session_id: str, new_title: str) -> None:
-    """Update the session title in both chat_sessions and conversations collections."""
-    db = get_mongo_db()
-    if db is None:
-        return
-    clean = (new_title or "New Chat").strip()[:80]
-    db["chat_sessions"].update_one(
-        {"user_id": user_id, "session_id": session_id},
-        {"$set": {"title": clean, "updated_at": datetime.now(timezone.utc)}},
-    )
-    db["conversations"].update_one(
-        {"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}},
-        {"$set": {"title": clean}},
-    )
 
 
 def get_audio_session_mongo(session_id: str) -> Optional[Dict[str, Any]]:

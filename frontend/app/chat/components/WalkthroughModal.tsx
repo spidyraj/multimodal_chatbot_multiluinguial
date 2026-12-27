@@ -136,8 +136,8 @@ interface WalkthroughModalProps {
   onClose: () => void;
   walkthroughStep: number;
   setWalkthroughStep: React.Dispatch<React.SetStateAction<number>>;
-  activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility';
-  setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility') => void;
+  activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility' | 'artifacts';
+  setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility' | 'artifacts') => void;
   setSelectedProjectId: (id: number | null) => void;
   appTheme?: 'default' | 'minecraft';
 }

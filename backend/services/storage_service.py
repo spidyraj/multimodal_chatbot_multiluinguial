@@ -17,7 +17,6 @@ def _supabase_config():
     key = (
         os.getenv("SUPABASE_SERVICE_ROLE_KEY")
         or os.getenv("SUPABASE_KEY")
-        or os.getenv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
         or ""
     ).strip()
     bucket = (os.getenv("SUPABASE_STORAGE_BUCKET") or "queryvault-files").strip()
@@ -61,9 +60,12 @@ def upload_bytes_to_supabase(
     if not url or not key:
         return None
 
-    clean_folder = remote_folder.strip("/")
-    object_path = f"{clean_folder}/{filename}" if clean_folder else filename
-    mime = content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    clean_folder = "/".join(
+        seg for seg in remote_folder.replace("\\", "/").strip("/").split("/") if seg and seg not in (".", "..")
+    )
+    safe_filename = os.path.basename(filename or "file").replace("..", "_") or "file"
+    object_path = f"{clean_folder}/{safe_filename}" if clean_folder else safe_filename
+    mime = content_type or mimetypes.guess_type(safe_filename)[0] or "application/octet-stream"
 
     endpoint = f"{url}/storage/v1/object/{bucket}/{object_path}"
     headers = {

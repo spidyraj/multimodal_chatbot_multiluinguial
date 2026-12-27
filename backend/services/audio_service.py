@@ -7,11 +7,12 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain.chains import ConversationalRetrievalChain
 from langchain_community.vectorstores import FAISS
 from langchain.docstore.document import Document
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from gtts import gTTS
 
 from db.mongo import save_audio_session_mongo, get_audio_session_mongo
 from db.redis_store import cache_audio_session_redis, get_audio_session_redis
+from services.guardrails_service import GuardrailsService
 from services.storage_service import upload_file_to_supabase
 
 
@@ -41,7 +42,8 @@ class AudioService:
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers=headers,
             data=data,
-            files=files
+            files=files,
+            timeout=60,
         )
         if response.status_code != 200:
             raise Exception(f"Groq Whisper API error: {response.text}")
@@ -81,9 +83,11 @@ class AudioService:
                 documents.append(Document(page_content=" ".join(words[i:i + chunk_size])))
                 i += chunk_size - overlap
 
+        if not documents:
+            documents.append(Document(page_content=transcript.strip() or "(Empty audio transcript)"))
         return FAISS.from_documents(documents, self.embeddings)
 
-    def process_audio(self, file_bytes: bytes, filename: str, language: str = "English") -> dict:
+    def process_audio(self, file_bytes: bytes, filename: str, language: str = "English", user_id: int = None) -> dict:
         """
         Full pipeline: transcribe → summarize → build vector store → return session.
         Returns: {session_id, transcript, summary, segments}
@@ -107,6 +111,7 @@ class AudioService:
             self.sessions.popitem(last=False)
 
         self.sessions[session_id] = {
+            "user_id": user_id,
             "transcript": transcript,
             "vector_store": vector_store,
             "filename": filename
@@ -114,6 +119,7 @@ class AudioService:
 
         payload = {
             "session_id": session_id,
+            "user_id": user_id,
             "filename": filename,
             "transcript": transcript,
             "segments": segments,
@@ -124,19 +130,34 @@ class AudioService:
         except Exception:
             pass
         try:
-            save_audio_session_mongo(session_id, filename, transcript, segments, summary)
+            save_audio_session_mongo(session_id, filename, transcript, segments, summary, user_id=user_id)
         except Exception:
             pass
 
         return {"session_id": session_id, "transcript": transcript, "summary": summary, "segments": segments}
 
 
-    def chat(self, session_id: str, question: str, chat_history: list, language: str = "English") -> dict:
-        """Chat with the audio content using RAG (stateless: recovers from Redis/MongoDB on miss)."""
+    def chat(self, session_id: str, question: str, chat_history: list, language: str = "English", user_id: int = None) -> dict:
+        """Chat with the audio content using RAG (stateless: recovers from Redis/MongoDB on miss, enforces ownership)."""
+        is_safe, err_msg = GuardrailsService.validate_input(question)
+        if not is_safe:
+            return {"answer": f"🛡️ **Query Vault Guardrails Alert:** {err_msg}", "audio_url": None}
+        safe_question = GuardrailsService.mask_pii(question)
+
         if session_id not in self.sessions:
-            recovered = get_audio_session_redis(session_id) or get_audio_session_mongo(session_id)
+            recovered = get_audio_session_redis(session_id)
+            if not recovered:
+                recovered = get_audio_session_mongo(session_id)
+                if recovered:
+                    try:
+                        cache_audio_session_redis(session_id, recovered)
+                    except Exception:
+                        pass
             if not recovered:
                 return {"answer": "Session expired. Please re-upload the audio file.", "audio_url": None}
+            owner_id = recovered.get("user_id")
+            if user_id is not None and owner_id is not None and owner_id != user_id:
+                return {"answer": "Access denied: audio session belongs to another user.", "audio_url": None}
             rebuilt_vs = self._build_vector_store(
                 recovered.get("transcript", ""),
                 recovered.get("segments") or [],
@@ -144,10 +165,15 @@ class AudioService:
             if len(self.sessions) >= self.max_sessions:
                 self.sessions.popitem(last=False)
             self.sessions[session_id] = {
+                "user_id": owner_id,
                 "transcript": recovered.get("transcript", ""),
                 "vector_store": rebuilt_vs,
                 "filename": recovered.get("filename", "audio"),
             }
+        else:
+            owner_id = self.sessions[session_id].get("user_id")
+            if user_id is not None and owner_id is not None and owner_id != user_id:
+                return {"answer": "Access denied: audio session belongs to another user.", "audio_url": None}
 
         system_prompt = f"You are a professional AI Assistant. Reply in {language} and always reference timestamps if mentioned."
         if language == "Hindi":
@@ -166,15 +192,22 @@ Question: {{question}}
             combine_docs_chain_kwargs={"prompt": prompt}
         )
         history = [tuple(msg) for msg in chat_history]
-        response = chain.invoke({"question": question, "chat_history": history})
-        answer_text = response["answer"]
+        response = chain.invoke({"question": safe_question, "chat_history": history})
+        answer_text = GuardrailsService.sanitize_output(response["answer"])
 
-        # TTS
-        audio_filename = f"audio_{uuid.uuid4()}.mp3"
-        audio_path = os.path.join("static", "audio", audio_filename)
-        os.makedirs(os.path.dirname(audio_path), exist_ok=True)
-        tts_lang = "hi" if language == "Hindi" else "en"
-        gTTS(text=answer_text, lang=tts_lang).save(audio_path)
-        cloud_audio_url = upload_file_to_supabase(audio_path, "audio", audio_filename, "audio/mpeg")
+        # TTS (non-fatal if gTTS fails)
+        audio_url = None
+        try:
+            audio_filename = f"audio_{uuid.uuid4()}.mp3"
+            audio_path = os.path.join("static", "audio", audio_filename)
+            os.makedirs(os.path.dirname(audio_path), exist_ok=True)
+            tts_lang = "hi" if language == "Hindi" else "en"
+            clean_tts = answer_text.replace("*", "").replace("#", "").replace("`", "")[:1200]
+            if clean_tts.strip():
+                gTTS(text=clean_tts, lang=tts_lang).save(audio_path)
+                cloud_audio_url = upload_file_to_supabase(audio_path, "audio", audio_filename, "audio/mpeg")
+                audio_url = cloud_audio_url or f"/static/audio/{audio_filename}"
+        except Exception as tts_exc:
+            print(f"Audio TTS warning: {tts_exc}")
 
-        return {"answer": answer_text, "audio_url": cloud_audio_url or f"/static/audio/{audio_filename}"}
+        return {"answer": answer_text, "audio_url": audio_url}

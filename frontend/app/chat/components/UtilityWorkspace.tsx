@@ -443,7 +443,7 @@ export default function UtilityWorkspace({
         URL.revokeObjectURL(objUrl);
       }
     } catch {
-      window.open(fullUrl, '_blank');
+      window.open(fullUrl, '_blank', 'noopener,noreferrer');
     } finally {
       setTimeout(() => {
         setDownloadProgress(null);
@@ -452,7 +452,13 @@ export default function UtilityWorkspace({
     }
   };
 
-  const resultImages = (result?.output_urls || []).filter((u) => /\.(png|jpe?g|webp)$/i.test(u));
+  const extractFilename = (u: string, fallback: string) => {
+    const clean = u.split('?')[0];
+    return clean.split('/').pop() || fallback;
+  };
+
+  const resultImages = (result?.output_urls || []).filter((u) => /\.(png|jpe?g|webp)$/i.test(u.split('?')[0]));
+  const resultPdfs = (result?.output_urls || []).filter((u) => /\.pdf$/i.test(u.split('?')[0]));
   const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
   const singlePreview = localPreviews[0];
 
@@ -899,7 +905,7 @@ export default function UtilityWorkspace({
                 {resultImages.length > 0 && result.preview_type !== 'image' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                     {resultImages.map((imgUrl, idx) => {
-                      const name = imgUrl.split('/').pop() || `page-${idx + 1}.png`;
+                      const name = extractFilename(imgUrl, `page-${idx + 1}.png`);
                       return (
                         <div key={imgUrl} className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden flex flex-col">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -916,6 +922,56 @@ export default function UtilityWorkspace({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {resultPdfs.length > 0 && result.preview_type !== 'pdf' && (
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-semibold text-zinc-300">
+                      Split PDF Parts ({resultPdfs.length})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {resultPdfs.map((pdfUrl, idx) => {
+                        const name = extractFilename(pdfUrl, `part-${idx + 1}.pdf`);
+                        return (
+                          <div key={pdfUrl} className="rounded-2xl border border-zinc-800 bg-zinc-950 overflow-hidden flex flex-col">
+                            <iframe
+                              title={name}
+                              src={`${resolveUrl(pdfUrl)}#page=1&toolbar=0&navpanes=0&view=FitH`}
+                              className="w-full h-56 bg-white border-b border-zinc-800"
+                            />
+                            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                              <span className="text-zinc-200 font-semibold truncate" title={name}>
+                                #{idx + 1} • {name}
+                              </span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenCanvas({
+                                      type: 'pdf',
+                                      title: name,
+                                      downloadUrl: pdfUrl,
+                                      content: name,
+                                    })
+                                  }
+                                  className="text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+                                >
+                                  Canvas
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadUrl(pdfUrl, name)}
+                                  className="text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer"
+                                >
+                                  Download
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -946,10 +1002,10 @@ export default function UtilityWorkspace({
                   </div>
                 )}
 
-                {result.output_urls && result.output_urls.length > 1 && resultImages.length === 0 && (
+                {result.output_urls && result.output_urls.length > 1 && resultImages.length === 0 && resultPdfs.length === 0 && (
                   <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap gap-2">
                     {result.output_urls.map((u, idx) => {
-                      const name = u.split('/').pop() || `file-${idx + 1}`;
+                      const name = extractFilename(u, `file-${idx + 1}`);
                       return (
                         <button
                           key={u}

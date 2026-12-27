@@ -1,0 +1,9 @@
+{
+  "extraPaths": [
+    "backend",
+    "MCP SERVER"
+  ],
+  "venvPath": "backend",
+  "venv": "venv",
+  "reportMissingImports": "warning"
+}

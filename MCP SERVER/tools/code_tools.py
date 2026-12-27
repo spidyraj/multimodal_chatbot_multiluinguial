@@ -32,7 +32,10 @@ FORBIDDEN_MODULES = {
     "pathlib",
     "importlib",
 }
-FORBIDDEN_CALLS = {"eval", "exec", "compile", "__import__", "breakpoint"}
+FORBIDDEN_CALLS = {
+    "eval", "exec", "compile", "__import__", "breakpoint",
+    "open", "getattr", "setattr", "delattr", "globals", "locals", "vars",
+}
 
 
 def sanitize_code(code: str) -> Tuple[bool, Optional[str]]:

@@ -14,7 +14,10 @@ from db.mongo import get_session_messages_mongo
 load_dotenv()
 
 REDIS_URL = (os.getenv("REDIS_URL") or "").strip()
-REDIS_SESSION_TTL_SECONDS = int(os.getenv("REDIS_SESSION_TTL_SECONDS") or "7200")
+try:
+    REDIS_SESSION_TTL_SECONDS = max(60, int(os.getenv("REDIS_SESSION_TTL_SECONDS") or "7200"))
+except ValueError:
+    REDIS_SESSION_TTL_SECONDS = 7200
 
 _redis_client = None
 _redis_status = "not_configured"
@@ -94,15 +97,19 @@ def append_chat_turn_redis(
     mode: str = "natural",
     language: str = "English",
     metadata: Optional[Dict[str, Any]] = None,
+    already_in_mongo: bool = False,
 ) -> bool:
-    """Append a user+bot turn to the Redis session cache with refreshed TTL."""
+    """Append a user+bot turn to the Redis session cache with refreshed TTL without duplicating on miss."""
     if _redis_client is None:
         return False
     now_iso = datetime.now(timezone.utc).isoformat()
     existing = get_session_messages_redis(user_id, session_id)
     if existing is None:
-        # Warm from MongoDB first if Redis didn't have earlier turns
-        existing = get_session_messages_mongo(user_id, session_id, limit=200)
+        # Warm from MongoDB first; if caller already wrote this turn to MongoDB, don't append it twice.
+        mongo_existing = get_session_messages_mongo(user_id, session_id, limit=200)
+        if already_in_mongo and mongo_existing:
+            return cache_session_messages_redis(user_id, session_id, mongo_existing[-200:])
+        existing = mongo_existing
     updated = list(existing or []) + [
         {
             "role": "user",

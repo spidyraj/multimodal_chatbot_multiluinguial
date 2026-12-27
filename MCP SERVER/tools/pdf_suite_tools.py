@@ -145,23 +145,24 @@ def images_to_pdf(
     out_path = out_dir / out_name
 
     pil_images: List[Image.Image] = []
-    for p in image_paths:
-        img = Image.open(p)
-        if img.mode in ("RGBA", "P", "LA"):
-            bg = Image.new("RGB", img.size, (255, 255, 255))
-            if img.mode == "P":
-                img = img.convert("RGBA")
-            bg.paste(img, mask=img.split()[-1] if "A" in img.mode else None)
-            pil_images.append(bg)
-        elif img.mode != "RGB":
-            pil_images.append(img.convert("RGB"))
-        else:
-            pil_images.append(img)
+    try:
+        for p in image_paths:
+            with Image.open(p) as raw_img:
+                if raw_img.mode in ("RGBA", "P", "LA"):
+                    rgba = raw_img.convert("RGBA") if raw_img.mode == "P" else raw_img
+                    bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                    bg.paste(rgba, mask=rgba.split()[-1] if "A" in rgba.mode else None)
+                    pil_images.append(bg)
+                elif raw_img.mode != "RGB":
+                    pil_images.append(raw_img.convert("RGB"))
+                else:
+                    pil_images.append(raw_img.copy())
 
-    first, rest = pil_images[0], pil_images[1:]
-    first.save(str(out_path), "PDF", resolution=150.0, save_all=True, append_images=rest)
-    for im in pil_images:
-        im.close()
+        first, rest = pil_images[0], pil_images[1:]
+        first.save(str(out_path), "PDF", resolution=150.0, save_all=True, append_images=rest)
+    finally:
+        for im in pil_images:
+            im.close()
 
     return {
         "success": True,
@@ -1129,22 +1130,41 @@ def create_zip(
 
 
 def extract_zip(file_path: str, output_dir: Optional[str] = None) -> Dict[str, Any]:
-    """Safely extract files from a ZIP archive (blocking path traversal)."""
+    """Safely extract files from a ZIP archive (blocking path traversal, zip bombs & overwrites)."""
     out_dir = _resolve_out_dir(output_dir)
     uid = uuid.uuid4().hex[:8]
     extracted_paths: List[str] = []
+    max_entries = 200
+    max_total_bytes = 100 * 1024 * 1024  # 100 MB safety ceiling
+    total_written = 0
+    seen_names: Dict[str, int] = {}
 
     with zipfile.ZipFile(file_path, "r") as zf:
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
+        entries = [info for info in zf.infolist() if not info.is_dir()]
+        if len(entries) > max_entries:
+            raise ValueError(f"ZIP archive has too many files ({len(entries)} > {max_entries}).")
+        for info in entries:
             member_name = os.path.basename(info.filename)
             if not member_name:
                 continue
             safe_member = re.sub(r"[^a-zA-Z0-9._-]+", "_", member_name)
+            count = seen_names.get(safe_member, 0)
+            seen_names[safe_member] = count + 1
+            if count > 0:
+                stem, ext = os.path.splitext(safe_member)
+                safe_member = f"{stem}_{count}{ext}"
             dest = out_dir / f"{uid}_{safe_member}"
             with zf.open(info, "r") as src_f, open(dest, "wb") as dst_f:
-                dst_f.write(src_f.read())
+                while True:
+                    chunk = src_f.read(65536)
+                    if not chunk:
+                        break
+                    total_written += len(chunk)
+                    if total_written > max_total_bytes:
+                        dst_f.close()
+                        dest.unlink(missing_ok=True)
+                        raise ValueError("ZIP extraction aborted: exceeds 100 MB uncompressed limit.")
+                    dst_f.write(chunk)
             extracted_paths.append(str(dest))
 
     if not extracted_paths:

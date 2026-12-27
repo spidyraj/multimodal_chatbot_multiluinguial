@@ -90,6 +90,7 @@ async def chat(
             custom_instructions=request.custom_instructions,
             mode=chat_mode,
             approval_mode=approval_mode,
+            attachment_paths=request.attachment_paths,
         )
         # Persist to MongoDB & Redis (per-user, per-chat, per-session)
         if not response.get("requires_approval"):
@@ -124,6 +125,7 @@ async def chat(
                     mode=chat_mode,
                     language=req_lang,
                     metadata={"audio_url": response.get("audio_url")},
+                    already_in_mongo=True,
                 )
             except Exception as redis_exc:
                 print(f"Redis save warning: {redis_exc}")

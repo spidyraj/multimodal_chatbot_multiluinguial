@@ -8,6 +8,8 @@ export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordStrength, setPasswordStrength] = useState({ score: 0, label: 'Very Weak', color: 'bg-zinc-800' });
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const router = useRouter();
 
   const checkStrength = (pass: string) => {
@@ -35,29 +37,34 @@ export default function Register() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Clean API URL: Remove quotes (start/end) and any trailing slashes
+    setIsLoading(true);
+    setErrorMsg('');
     const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000')
       .trim()
       .replace(/^['"]|['"]$/g, '')
       .replace(/\/+$/, '');
 
-    // Backend expects query parameters for register
-    const queryParams = new URLSearchParams({
-      username,
-      email,
-      password
-    }).toString();
+    try {
+      const res = await fetch(`${apiUrl}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: username.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
 
-    const res = await fetch(`${apiUrl}/auth/register?${queryParams}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    
-    if (res.ok) {
-      router.push('/login');
-    } else {
-      const errorData = await res.json().catch(() => ({}));
-      alert(errorData.detail || "Registration failed. Try again.");
+      if (res.ok) {
+        router.push('/login');
+      } else {
+        const errorData = await res.json().catch(() => ({}));
+        setErrorMsg(errorData.detail || "Registration failed. Please check your details and try again.");
+      }
+    } catch {
+      setErrorMsg("Unable to reach the backend server. Please verify it is running and try again.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -67,6 +74,11 @@ export default function Register() {
         <h1 className="text-3xl font-bold text-center bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
           Create Account
         </h1>
+        {errorMsg && (
+          <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-300 text-xs">
+            {errorMsg}
+          </div>
+        )}
         <form onSubmit={handleRegister} className="space-y-4">
           <input
             type="text"
@@ -118,14 +130,14 @@ export default function Register() {
 
           <button
             type="submit"
-            disabled={passwordStrength.score < 3}
+            disabled={passwordStrength.score < 3 || isLoading}
             className={`w-full p-3 font-semibold rounded-xl transition-all shadow-lg ${
-              passwordStrength.score < 3 
+              passwordStrength.score < 3 || isLoading
               ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-50' 
               : 'bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-purple-500/20 hover:scale-[1.02] active:scale-[0.98]'
             }`}
           >
-            Create Account
+            {isLoading ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
         <p className="text-center text-zinc-400 text-sm">

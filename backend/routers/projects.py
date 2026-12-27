@@ -122,11 +122,7 @@ def delete_project(
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
-    try:
-        rag_service.index.delete(delete_all=True, namespace=f"project_{project_id}")
-    except Exception as e:
-        print(f"Warning deleting pinecone project namespace: {e}")
-
+    # Soft-delete only: keep Pinecone vectors intact so soft-deleted projects can be restored.
     mongo_delete_project(current_user.id, project_id)
     return
 
@@ -175,8 +171,9 @@ async def upload_project_files(
                 with open(os.path.join(uploads_dir, unique_name), "wb") as out_f:
                     out_f.write(data)
                 file_url = f"/static/uploads/{unique_name}"
-        except Exception:
-            size = 1024
+        except Exception as upload_exc:
+            print(f"Project file upload warning ({raw_name}): {upload_exc}")
+            size = 0
         files_meta.append({
             "filename": raw_name,
             "file_size": size,
@@ -232,6 +229,17 @@ async def chat_in_project(
             namespace=f"project_{project_id}",
             custom_instructions=project.get("instruction"),
         )
+
+        if response.get("requires_approval"):
+            return {
+                "answer": response["answer"],
+                "audio_url": None,
+                "requires_approval": True,
+                "thread_id": response.get("thread_id"),
+                "pending_action": response.get("pending_action"),
+                "conversation_id": conversation["id"],
+                "conversation_title": conversation["title"],
+            }
 
         mongo_save_conversation_message(conversation["id"], "user", request.question)
         mongo_save_conversation_message(conversation["id"], "bot", response["answer"])

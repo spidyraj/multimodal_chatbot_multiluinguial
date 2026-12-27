@@ -16,6 +16,7 @@ export type AttachedFileItem = {
   canRead: boolean;
   extractedText: string;
   downloadUrl: string;
+  localPath?: string;
   note?: string;
 };
 

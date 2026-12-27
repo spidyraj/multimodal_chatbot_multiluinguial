@@ -1,7 +1,8 @@
 <div align="center">
 
-# ⚡ QUERY VAULT 2.0
-### Enterprise Multimodal Intelligence, Guardrailed RAG & Interactive Canvas Platform
+<img src="docs/assets/queryvault-banner.svg" alt="Query Vault 2.0" width="100%" />
+
+<br/>
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI_0.110+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Next.js](https://img.shields.io/badge/Frontend-Next.js_14-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)

@@ -1,6 +1,6 @@
 import os
 import re
-from typing import List, Any
+from typing import List, Any, Optional
 from pinecone import Pinecone, ServerlessSpec
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_pinecone import PineconeVectorStore
@@ -191,6 +191,7 @@ class RAGService:
         custom_instructions: str = None,
         mode: str = "natural",
         approval_mode: str = "auto",
+        attachment_paths: Optional[List[str]] = None,
     ):
         if self.orchestrator is not None:
             return self.orchestrator.run(
@@ -202,6 +203,7 @@ class RAGService:
                 custom_instructions=custom_instructions,
                 mode=mode,
                 approval_mode=approval_mode,
+                attachment_paths=attachment_paths,
             )
 
         # Fallback linear pipeline if LangGraph is not installed
@@ -310,8 +312,8 @@ class RAGService:
             answer_text = gen_chain.invoke({"question": safe_question})
 
         if not answer_text:
-
             answer_text = "I'm sorry, I couldn't generate a response."
+        answer_text = GuardrailsService.sanitize_output(answer_text)
 
         # Generate TTS Audio
         audio_filename = f"{uuid.uuid4()}.mp3"

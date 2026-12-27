@@ -15,6 +15,7 @@ import WalkthroughModal from './components/WalkthroughModal';
 import CanvasPanel, { CanvasArtifact } from './components/CanvasPanel';
 import SkillsSection from './components/SkillsSection';
 import UtilitySection, { UtilityCategory } from './components/UtilitySection';
+import ArtifactsSection from './components/ArtifactsSection';
 import MinecraftGamesModal from './components/MinecraftGamesModal';
 import { McSoundPack, playMcSound } from './utils/minecraftSounds';
 
@@ -38,7 +39,7 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chat' | 'audio' | 'projects' | 'skills' | 'utility'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'audio' | 'projects' | 'skills' | 'utility' | 'artifacts'>('chat');
   const [utilityCategory, setUtilityCategory] = useState<UtilityCategory>('all');
   const [customSkills, setCustomSkills] = useState<SkillItem[]>([]);
   const [language, setLanguage] = useState<'English' | 'Hindi'>('English');
@@ -52,7 +53,7 @@ export default function ChatPage() {
   const [chatSessionId, setChatSessionId] = useState<string>(
     () => `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   );
-  const sessionHydratedRef = useRef(false);
+  const [sessionHydrated, setSessionHydrated] = useState(false);
   const restoredFromSessionRef = useRef(false);
   const prevScopeRef = useRef<{ tab: string; mode: string; projectId: number | null } | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -273,6 +274,12 @@ export default function ChatPage() {
           if (typeof parsed.chatSessionId === 'string' && parsed.chatSessionId) {
             setChatSessionId(parsed.chatSessionId);
           }
+          if (typeof parsed.selectedProjectId === 'number' || parsed.selectedProjectId === null) {
+            setSelectedProjectId(parsed.selectedProjectId);
+          }
+          if (typeof parsed.audioSessionId === 'string' || parsed.audioSessionId === null) {
+            setAudioSessionId(parsed.audioSessionId);
+          }
           if (parsed.activeCanvasArtifact) setActiveCanvasArtifact(parsed.activeCanvasArtifact);
           if (typeof parsed.showCanvas === 'boolean') setShowCanvas(parsed.showCanvas);
         } else {
@@ -282,14 +289,18 @@ export default function ChatPage() {
     } catch {
       /* ignore corrupted sessionStorage */
     } finally {
-      sessionHydratedRef.current = true;
+      setSessionHydrated(true);
     }
   }, []);
 
-  // Persist active chat session to sessionStorage with sliding TTL
+  // Persist active chat session to sessionStorage with debounced sliding TTL (zero typing lag)
   useEffect(() => {
-    if (!sessionHydratedRef.current) return;
-    try {
+    if (!sessionHydrated) return;
+    const writeSnapshot = () => {
+      const compactAttachments = attachedFiles.map((a) => ({
+        ...a,
+        extractedText: (a.extractedText || '').slice(0, 4000),
+      }));
       const payload = {
         expiresAt: Date.now() + SESSION_TTL_MS,
         ragMessages,
@@ -297,17 +308,39 @@ export default function ChatPage() {
         activeTab,
         chatMode,
         input,
-        attachedFiles,
+        attachedFiles: compactAttachments,
         queuedMessages,
         chatSessionId,
+        selectedProjectId,
+        audioSessionId,
         activeCanvasArtifact,
         showCanvas,
       };
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      /* ignore quota errors */
-    }
+      try {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        try {
+          sessionStorage.setItem(
+            SESSION_STORAGE_KEY,
+            JSON.stringify({
+              ...payload,
+              attachedFiles: compactAttachments.map((a) => ({ ...a, extractedText: '' })),
+              activeCanvasArtifact: null,
+            })
+          );
+        } catch {
+          /* ignore quota errors */
+        }
+      }
+    };
+    const timer = window.setTimeout(writeSnapshot, 220);
+    window.addEventListener('pagehide', writeSnapshot);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', writeSnapshot);
+    };
   }, [
+    sessionHydrated,
     ragMessages,
     audioMessages,
     activeTab,
@@ -316,6 +349,8 @@ export default function ChatPage() {
     attachedFiles,
     queuedMessages,
     chatSessionId,
+    selectedProjectId,
+    audioSessionId,
     activeCanvasArtifact,
     showCanvas,
   ]);
@@ -474,6 +509,47 @@ export default function ChatPage() {
     });
   };
 
+  const handleNewChat = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    stopRequestedRef.current = false;
+    setIsLoading(false);
+    setInput('');
+    queuedMessagesRef.current = [];
+    setQueuedMessages([]);
+    setRagMessages([]);
+    setAudioMessages([]);
+    setAttachedFiles([]);
+    setIsDocsLoaded(false);
+    setActiveTab('chat');
+    setChatMode('natural');
+    setAudioSessionId(null);
+    setAudioSegments([]);
+    setAudioSummary('');
+    setSelectedProjectId(null);
+    setMobileSidebarOpen(false);
+    setShowCanvas(false);
+    setActiveCanvasArtifact(null);
+    setChatSessionId(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    try {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        handleNewChat();
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleDeleteConversation = async (id: number) => {
     if (!confirm('Are you sure you want to delete this chat?')) return;
     try {
@@ -482,6 +558,7 @@ export default function ChatPage() {
         headers: authHeaders(),
       });
       if (res.ok) {
+        handleNewChat();
         fetchPinnedData();
         return;
       }
@@ -495,6 +572,7 @@ export default function ChatPage() {
       setPinnedConversations(next.filter((c) => c.is_pinned));
       return next;
     });
+    handleNewChat();
   };
 
   const handleSelectConversation = async (conv: ConversationItem) => {
@@ -728,6 +806,7 @@ export default function ChatPage() {
             canRead: Boolean(data.can_read),
             extractedText: data.extracted_text || '',
             downloadUrl: data.download_url || '',
+            localPath: data.local_path || '',
             note: data.note || '',
           };
           uploaded.push(item);
@@ -812,6 +891,7 @@ export default function ChatPage() {
             approval_mode: 'custom',
             custom_instructions: combinedCustomInstructions,
             session_id: chatSessionId,
+            attachment_paths: attachmentsSnapshot.map((f) => f.localPath).filter(Boolean),
           }),
         });
         if (res.ok) {
@@ -836,6 +916,7 @@ export default function ChatPage() {
               ...prev,
               { role: 'bot', content: data.answer, audioUrl: data.audio_url, questionForRetry: userText },
             ]);
+            maybeAutoOpenArtifact(data.answer);
             fetchPinnedData();
           }
         } else if (res.status === 401) {
@@ -965,6 +1046,26 @@ export default function ChatPage() {
     }
   };
 
+  const maybeAutoOpenArtifact = (answer: unknown) => {
+    const canvasMatch =
+      typeof answer === 'string'
+        ? answer.match(/<<<CANVAS:([^>]+)>>>\n?([\s\S]*?)<<<END_CANVAS>>>/)
+        : null;
+    if (!canvasMatch) return;
+    const attrs = canvasMatch[1];
+    const body = (canvasMatch[2] || '').trim();
+    const getAttr = (k: string) => attrs.match(new RegExp(`${k}="([^"]*)"`, 'i'))?.[1];
+    const rawType = (getAttr('type') || 'document').toLowerCase() as CanvasArtifact['type'];
+    setActiveCanvasArtifact({
+      type: rawType,
+      title: getAttr('title') || 'Generated Artifact',
+      language: getAttr('language'),
+      downloadUrl: getAttr('download_url'),
+      content: body,
+    });
+    setShowCanvas(true);
+  };
+
   const handleResumeAction = async (threadId: string, approved: boolean, customInstruction?: string) => {
     setIsLoading(true);
     setRagMessages((prev) =>
@@ -991,6 +1092,7 @@ export default function ChatPage() {
           ...prev,
           { role: 'bot', content: data.answer, audioUrl: data.audio_url },
         ]);
+        maybeAutoOpenArtifact(data.answer);
         fetchPinnedData();
       } else {
         setRagMessages((prev) => [...prev, { role: 'bot', content: `Error resuming (${res.status}).` }]);
@@ -1145,9 +1247,9 @@ export default function ChatPage() {
     const text = chatToText(currentMessages);
     const label = activeTab === 'chat' ? 'Document Chat' : 'Audio Chat';
     if (platform === 'whatsapp') {
-      window.open(`https://wa.me/?text=${encodeURIComponent(`Query Vault ${label} History:\n\n${text.slice(0, 1500)}`)}`, '_blank');
+      window.open(`https://wa.me/?text=${encodeURIComponent(`Query Vault ${label} History:\n\n${text.slice(0, 1500)}`)}`, '_blank', 'noopener,noreferrer');
     } else {
-      window.open(`https://mail.google.com/mail/?view=cm&su=${encodeURIComponent(`Query Vault ${label} History`)}&body=${encodeURIComponent(text.slice(0, 3000))}`, '_blank');
+      window.open(`https://mail.google.com/mail/?view=cm&su=${encodeURIComponent(`Query Vault ${label} History`)}&body=${encodeURIComponent(text.slice(0, 3000))}`, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -1180,7 +1282,7 @@ export default function ChatPage() {
 
   // Keep Canvas scoped to the active chat/tab only (skip initial hydration)
   useEffect(() => {
-    if (!sessionHydratedRef.current) return;
+    if (!sessionHydrated) return;
     const prev = prevScopeRef.current;
     prevScopeRef.current = { tab: activeTab, mode: chatMode, projectId: selectedProjectId };
     if (!prev) return;
@@ -1188,7 +1290,7 @@ export default function ChatPage() {
       setShowCanvas(false);
       setActiveCanvasArtifact(null);
     }
-  }, [activeTab, chatMode, selectedProjectId]);
+  }, [sessionHydrated, activeTab, chatMode, selectedProjectId]);
 
   return (
     <div className="flex h-screen bg-black text-white font-sans overflow-hidden" data-theme={appTheme}>
@@ -1216,26 +1318,7 @@ export default function ChatPage() {
         setSidebarSearch={setSidebarSearch}
         activeSessionId={chatSessionId}
         onSelectConversation={handleSelectConversation}
-        onNewChat={() => {
-          setRagMessages([]);
-          setAudioMessages([]);
-          setAttachedFiles([]);
-          setIsDocsLoaded(false);
-          setChatMode('natural');
-          setAudioSessionId(null);
-          setAudioSegments([]);
-          setAudioSummary('');
-          setSelectedProjectId(null);
-          setMobileSidebarOpen(false);
-          setShowCanvas(false);
-          setActiveCanvasArtifact(null);
-          setChatSessionId(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
-          try {
-            sessionStorage.removeItem(SESSION_STORAGE_KEY);
-          } catch {
-            /* ignore */
-          }
-        }}
+        onNewChat={handleNewChat}
         toggleProjectPin={toggleProjectPin}
         toggleConversationPin={toggleConversationPin}
         onRenameConversation={(conv) => {
@@ -1254,8 +1337,19 @@ export default function ChatPage() {
       />
 
       {/* 2. MAIN CONTENT AREA */}
-      <main className="flex-1 flex flex-col h-full bg-zinc-950/60 relative overflow-hidden">
-        {activeTab === 'utility' ? (
+      <main key={activeTab} className="flex-1 flex flex-col h-full bg-zinc-950/60 relative overflow-hidden qv-tab-enter">
+        {activeTab === 'artifacts' ? (
+          <ArtifactsSection
+            token={token}
+            cleanApiUrl={cleanApiUrl}
+            ragMessages={ragMessages}
+            onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+            onOpenArtifact={(art) => {
+              setActiveCanvasArtifact(art);
+              setShowCanvas(true);
+            }}
+          />
+        ) : activeTab === 'utility' ? (
           <UtilitySection
             token={token}
             cleanApiUrl={cleanApiUrl}
