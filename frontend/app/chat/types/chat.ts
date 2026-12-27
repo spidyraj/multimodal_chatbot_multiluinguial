@@ -36,6 +36,7 @@ export type ConversationItem = {
   id: number;
   title: string;
   project_id?: number | null;
+  session_id?: string | null;
   is_pinned?: boolean;
   created_at?: string;
   message_count?: number;

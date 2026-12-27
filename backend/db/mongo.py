@@ -88,7 +88,7 @@ def save_chat_turn_mongo(
     now = datetime.now(timezone.utc)
     clean_title = (chat_title or user_message or "New Chat").strip()[:80]
 
-    db["chat_sessions"].update_one(
+    res = db["chat_sessions"].find_one_and_update(
         {"user_id": user_id, "session_id": session_id},
         {
             "$set": {
@@ -105,6 +105,7 @@ def save_chat_turn_mongo(
             "$inc": {"message_count": 2},
         },
         upsert=True,
+        return_document=True,
     )
 
     db["chat_messages"].insert_many([
@@ -131,6 +132,30 @@ def save_chat_turn_mongo(
         },
     ])
     return True
+
+
+def get_chat_session_meta_mongo(user_id: int, session_id: str) -> Optional[Dict[str, Any]]:
+    """Return metadata (title, message_count, etc.) for a user's chat session."""
+    db = get_mongo_db()
+    if db is None:
+        return None
+    return db["chat_sessions"].find_one({"user_id": user_id, "session_id": session_id}, {"_id": 0})
+
+
+def update_chat_session_title_mongo(user_id: int, session_id: str, new_title: str) -> None:
+    """Update the session title in both chat_sessions and conversations collections."""
+    db = get_mongo_db()
+    if db is None:
+        return
+    clean = (new_title or "New Chat").strip()[:80]
+    db["chat_sessions"].update_one(
+        {"user_id": user_id, "session_id": session_id},
+        {"$set": {"title": clean, "updated_at": datetime.now(timezone.utc)}},
+    )
+    db["conversations"].update_one(
+        {"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}},
+        {"$set": {"title": clean}},
+    )
 
 
 def list_user_chat_sessions_mongo(user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
@@ -315,6 +340,30 @@ def mongo_delete_project(user_id: int, project_id: int) -> bool:
     return True
 
 
+def get_chat_session_meta_mongo(user_id: int, session_id: str) -> Optional[Dict[str, Any]]:
+    """Return metadata (title, message_count, etc.) for a user's chat session."""
+    db = get_mongo_db()
+    if db is None:
+        return None
+    return db["chat_sessions"].find_one({"user_id": user_id, "session_id": session_id}, {"_id": 0})
+
+
+def update_chat_session_title_mongo(user_id: int, session_id: str, new_title: str) -> None:
+    """Update the session title in both chat_sessions and conversations collections."""
+    db = get_mongo_db()
+    if db is None:
+        return
+    clean = (new_title or "New Chat").strip()[:80]
+    db["chat_sessions"].update_one(
+        {"user_id": user_id, "session_id": session_id},
+        {"$set": {"title": clean, "updated_at": datetime.now(timezone.utc)}},
+    )
+    db["conversations"].update_one(
+        {"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}},
+        {"$set": {"title": clean}},
+    )
+
+
 def mongo_add_project_files(project_id: int, files_meta: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     db = _require_mongo()
     now = datetime.now(timezone.utc)
@@ -347,8 +396,22 @@ def mongo_get_or_create_conversation(
     user_id: int,
     title: str,
     project_id: Optional[int] = None,
+    session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     db = _require_mongo()
+    if session_id:
+        doc = db["conversations"].find_one(
+            {"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}},
+            {"_id": 0},
+        )
+        if doc:
+            return doc
+        return mongo_create_conversation(
+            user_id=user_id,
+            title=title,
+            project_id=project_id,
+            session_id=session_id,
+        )
     query: Dict[str, Any] = {"user_id": user_id, "title": title, "is_deleted": {"$ne": True}}
     if project_id is not None:
         query["project_id"] = project_id
@@ -362,6 +425,7 @@ def mongo_create_conversation(
     user_id: int,
     title: str,
     project_id: Optional[int] = None,
+    session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     db = _require_mongo()
     doc = {
@@ -369,6 +433,7 @@ def mongo_create_conversation(
         "title": title,
         "user_id": user_id,
         "project_id": project_id,
+        "session_id": session_id,
         "is_pinned": False,
         "is_deleted": False,
         "created_at": datetime.now(timezone.utc),
@@ -583,6 +648,30 @@ def save_audio_session_mongo(
         upsert=True,
     )
     return True
+
+
+def get_chat_session_meta_mongo(user_id: int, session_id: str) -> Optional[Dict[str, Any]]:
+    """Return metadata (title, message_count, etc.) for a user's chat session."""
+    db = get_mongo_db()
+    if db is None:
+        return None
+    return db["chat_sessions"].find_one({"user_id": user_id, "session_id": session_id}, {"_id": 0})
+
+
+def update_chat_session_title_mongo(user_id: int, session_id: str, new_title: str) -> None:
+    """Update the session title in both chat_sessions and conversations collections."""
+    db = get_mongo_db()
+    if db is None:
+        return
+    clean = (new_title or "New Chat").strip()[:80]
+    db["chat_sessions"].update_one(
+        {"user_id": user_id, "session_id": session_id},
+        {"$set": {"title": clean, "updated_at": datetime.now(timezone.utc)}},
+    )
+    db["conversations"].update_one(
+        {"user_id": user_id, "session_id": session_id, "is_deleted": {"$ne": True}},
+        {"$set": {"title": clean}},
+    )
 
 
 def get_audio_session_mongo(session_id: str) -> Optional[Dict[str, Any]]:

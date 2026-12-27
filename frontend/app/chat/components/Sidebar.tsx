@@ -31,6 +31,8 @@ interface SidebarProps {
   sidebarSearch: string;
   setSidebarSearch: (search: string) => void;
   onNewChat: () => void;
+  activeSessionId?: string;
+  onSelectConversation?: (conv: ConversationItem) => void;
   toggleProjectPin: (id: number) => void;
   toggleConversationPin: (id: number) => void;
   onRenameConversation: (conv: ConversationItem) => void;
@@ -63,6 +65,8 @@ export default function Sidebar({
   sidebarSearch,
   setSidebarSearch,
   onNewChat,
+  activeSessionId,
+  onSelectConversation,
   toggleProjectPin,
   toggleConversationPin,
   onRenameConversation,
@@ -304,7 +308,7 @@ export default function Sidebar({
                           <div className={`w-8 h-8 rounded-xl ${col.bg} border ${col.border} flex items-center justify-center shrink-0`}>
                             <FaceIcon size={16} className={col.text} />
                           </div>
-                          <span className="text-[15px] font-bold truncate">{p.name}</span>
+                          <span className="text-sm font-semibold truncate">{p.name}</span>
                         </div>
                         <button
                           onClick={(e) => {
@@ -331,7 +335,9 @@ export default function Sidebar({
                       <div
                         key={`pin-conv-${c.id}`}
                         onClick={() => {
-                          if (c.project_id) {
+                          if (onSelectConversation) {
+                            onSelectConversation(c);
+                          } else if (c.project_id) {
                             setSelectedProjectId(c.project_id);
                             setActiveTab('projects');
                           } else {
@@ -349,7 +355,7 @@ export default function Sidebar({
                           ) : (
                             <MessageSquare size={18} className="text-indigo-400 shrink-0" />
                           )}
-                          <span className="text-[15px] font-bold truncate">{c.title || `Chat #${c.id}`}</span>
+                          <span className="text-sm font-semibold truncate">{c.title || `Chat #${c.id}`}</span>
                         </div>
 
                         {/* Three Dots Button for Pinned Chat */}
@@ -478,11 +484,14 @@ export default function Sidebar({
                 const col = proj ? getMaterialColor(proj.color) : null;
                 const FaceIcon = face ? face.icon : null;
 
+                const isActiveSession = Boolean(activeSessionId && c.session_id && c.session_id === activeSessionId && activeTab === 'chat');
                 return (
                   <div
                     key={`conv-${c.id}`}
                     onClick={() => {
-                      if (c.project_id) {
+                      if (onSelectConversation) {
+                        onSelectConversation(c);
+                      } else if (c.project_id) {
                         setSelectedProjectId(c.project_id);
                         setActiveTab('projects');
                       } else {
@@ -490,7 +499,11 @@ export default function Sidebar({
                       }
                       setMobileSidebarOpen(false);
                     }}
-                    className="group relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl cursor-pointer transition-all border border-transparent hover:border-zinc-800/90 hover:bg-zinc-900/90 text-zinc-200 hover:text-white"
+                    className={`group relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl cursor-pointer transition-all border ${
+                      isActiveSession
+                        ? 'bg-indigo-600/15 border-indigo-500/40 text-white'
+                        : 'border-transparent hover:border-zinc-800/90 hover:bg-zinc-900/90 text-zinc-200 hover:text-white'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {FaceIcon && col ? (
@@ -500,7 +513,7 @@ export default function Sidebar({
                       ) : (
                         <MessageSquare size={17} className="text-zinc-500 group-hover:text-indigo-400 shrink-0 transition-colors" />
                       )}
-                      <span className="text-[15px] font-bold truncate text-zinc-200 group-hover:text-white">{c.title || `Chat #${c.id}`}</span>
+                      <span className="text-sm font-semibold truncate text-zinc-200 group-hover:text-white">{c.title || `Chat #${c.id}`}</span>
                     </div>
 
                     {/* Three Dots Menu Button on EACH Chat */}
@@ -592,7 +605,7 @@ export default function Sidebar({
                 {(username || 'U')[0].toUpperCase()}
               </div>
               <div className="min-w-0">
-                <p className="text-[15px] font-bold text-zinc-100 truncate">{username || 'User'}</p>
+                <p className="text-sm font-semibold text-zinc-100 truncate">{username || 'User'}</p>
                 <p className="text-xs text-zinc-400 font-semibold">Free Tier · {language}</p>
               </div>
             </div>

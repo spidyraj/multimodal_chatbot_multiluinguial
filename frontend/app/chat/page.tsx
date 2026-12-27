@@ -497,6 +497,39 @@ export default function ChatPage() {
     });
   };
 
+  const handleSelectConversation = async (conv: ConversationItem) => {
+    if (conv.project_id) {
+      setSelectedProjectId(conv.project_id);
+      setActiveTab('projects');
+      return;
+    }
+    setSelectedProjectId(null);
+    setActiveTab('chat');
+    if (conv.session_id) {
+      setChatSessionId(conv.session_id);
+      try {
+        const res = await fetch(
+          `${cleanApiUrl()}/conversations/mongo/sessions/${encodeURIComponent(conv.session_id)}?limit=200`,
+          { headers: authHeaders() }
+        );
+        if (res.ok) {
+          const sessData: { messages?: { role: string; content: string; metadata?: { audio_url?: string } }[] } = await res.json();
+          if (Array.isArray(sessData.messages)) {
+            setRagMessages(
+              sessData.messages.map((m) => ({
+                role: m.role as 'user' | 'bot',
+                content: m.content,
+                audioUrl: m.metadata?.audio_url,
+              }))
+            );
+          }
+        }
+      } catch {
+        /* ignore offline */
+      }
+    }
+  };
+
   const handleSaveRename = async () => {
     if (!renamingConv || !renamingTitle.trim()) return;
     const convId = renamingConv.id;
@@ -1181,6 +1214,8 @@ export default function ChatPage() {
         setChatFilter={setChatFilter}
         sidebarSearch={sidebarSearch}
         setSidebarSearch={setSidebarSearch}
+        activeSessionId={chatSessionId}
+        onSelectConversation={handleSelectConversation}
         onNewChat={() => {
           setRagMessages([]);
           setAudioMessages([]);
