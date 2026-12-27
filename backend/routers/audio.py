@@ -1,9 +1,13 @@
 import os
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
-from sqlalchemy.orm import Session
 from services.audio_service import AudioService
-from db.session import get_db
-from db.models import User, Conversation, Message
+from db.models import User
+from db.mongo import (
+    save_chat_turn_mongo,
+    mongo_get_or_create_conversation,
+    mongo_save_conversation_message,
+)
+from db.redis_store import append_chat_turn_redis
 from auth.security import get_current_user
 from pydantic import BaseModel
 from typing import List
@@ -21,29 +25,9 @@ class AudioChatRequest(BaseModel):
     language: str = "English"
 
 
-def get_or_create_conversation(db: Session, user: User, source: str = "audio") -> Conversation:
-    conv = (
-        db.query(Conversation)
-        .filter(Conversation.user_id == user.id, Conversation.title == source)
-        .order_by(Conversation.created_at.desc())
-        .first()
-    )
-    if not conv:
-        conv = Conversation(user_id=user.id, title=source)
-        db.add(conv)
-        db.commit()
-        db.refresh(conv)
-    return conv
-
-
-def save_message(db: Session, conversation_id: int, role: str, content: str):
-    msg = Message(conversation_id=conversation_id, role=role, content=content)
-    db.add(msg)
-    db.commit()
-
-
 MAX_AUDIO_SIZE = 50 * 1024 * 1024  # 50 MB
 ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".webm"}
+
 
 @router.post("/transcribe")
 @router.post("/upload")
@@ -51,7 +35,6 @@ async def upload_audio(
     file: UploadFile = File(...),
     language: str = Form("English"),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
 ):
     """Upload an audio file, transcribe it with Whisper, and return summary + session_id for chat."""
     safe_filename = os.path.basename(file.filename)
@@ -82,7 +65,6 @@ async def upload_audio(
 async def audio_chat(
     request: AudioChatRequest,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
 ):
     """Chat with the uploaded audio using RAG."""
     try:
@@ -92,10 +74,36 @@ async def audio_chat(
             chat_history=request.chat_history,
             language=request.language
         )
-        # Persist Q&A to PostgreSQL
-        conv = get_or_create_conversation(db, current_user, source="audio")
-        save_message(db, conv.id, "user", request.question)
-        save_message(db, conv.id, "bot", result["answer"])
+        # Persist Q&A to MongoDB & Redis (per-user, per-session)
+        conv = mongo_get_or_create_conversation(current_user.id, title="audio")
+        mongo_save_conversation_message(conv["id"], "user", request.question)
+        mongo_save_conversation_message(conv["id"], "bot", result["answer"])
+        try:
+            save_chat_turn_mongo(
+                user_id=current_user.id,
+                username=current_user.username,
+                session_id=f"audio_{request.session_id}",
+                chat_title=f"Audio: {request.question[:50]}",
+                mode="audio",
+                language=request.language or "English",
+                user_message=request.question,
+                bot_message=result["answer"],
+                metadata={"audio_session_id": request.session_id, "audio_url": result.get("audio_url")},
+            )
+        except Exception as mongo_exc:
+            print(f"MongoDB audio save warning: {mongo_exc}")
+        try:
+            append_chat_turn_redis(
+                user_id=current_user.id,
+                session_id=f"audio_{request.session_id}",
+                user_message=request.question,
+                bot_message=result["answer"],
+                mode="audio",
+                language=request.language or "English",
+                metadata={"audio_session_id": request.session_id, "audio_url": result.get("audio_url")},
+            )
+        except Exception as redis_exc:
+            print(f"Redis audio save warning: {redis_exc}")
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -85,11 +85,11 @@ export default function AssistantMascot3D({
       metalness: 0.2,
     });
     const genieWispMat = new THREE.MeshStandardMaterial({
-      color: isMc ? 0x55ffff : 0x7dd3fc, // Diamond cyan vs soft sky-blue
-      emissive: isMc ? 0x06b6d4 : 0x38bdf8,
-      emissiveIntensity: 0.45,
+      color: 0xf8fafc, // Crisp white genie tail
+      emissive: 0xe2e8f0,
+      emissiveIntensity: 0.25,
       transparent: true,
-      opacity: isMc ? 0.92 : 0.84,
+      opacity: isMc ? 0.95 : 0.92,
       roughness: isMc ? 0.5 : 0.2,
     });
     const metalMat = new THREE.MeshStandardMaterial({
@@ -206,6 +206,27 @@ export default function AssistantMascot3D({
     if (!isMc) rightCheek.scale.set(1.3, 0.7, 0.4);
     rightCheek.position.set(0.35, -0.11, cheekZ);
     headGroup.add(rightCheek);
+
+    // Cute Big Happy Smile / Mouth
+    if (isMc) {
+      const smileGroup = new THREE.Group();
+      const midBar = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.06, 0.05), eyeMat);
+      const leftCorner = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.05), eyeMat);
+      leftCorner.position.set(-0.17, 0.055, 0);
+      const rightCorner = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.05), eyeMat);
+      rightCorner.position.set(0.17, 0.055, 0);
+      smileGroup.add(midBar, leftCorner, rightCorner);
+      smileGroup.position.set(0, -0.18, 0.6);
+      headGroup.add(smileGroup);
+    } else {
+      const smileMesh = new THREE.Mesh(
+        new THREE.TorusGeometry(0.16, 0.028, 12, 28, Math.PI),
+        eyeMat
+      );
+      smileMesh.rotation.z = Math.PI;
+      smileMesh.position.set(0, -0.10, 0.63);
+      headGroup.add(smileMesh);
+    }
 
     // Tech Specs (3D Smart Glasses)
     const specsGroup = new THREE.Group();

@@ -24,6 +24,7 @@ class ProjectFileOut(BaseModel):
     filename: str
     file_size: int
     file_type: str
+    file_url: Optional[str] = None
     created_at: datetime
 
     class Config:

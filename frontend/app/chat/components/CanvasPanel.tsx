@@ -147,7 +147,10 @@ export default function CanvasPanel({
       setViewMode(autoPreview ? 'preview' : 'code');
 
       if (artifact.type === 'pdf' && artifact.downloadUrl) {
-        fetch(`${cleanApiUrl()}${artifact.downloadUrl}`)
+        const targetUrl = /^https?:\/\//i.test(artifact.downloadUrl)
+          ? artifact.downloadUrl
+          : `${cleanApiUrl()}${artifact.downloadUrl}`;
+        fetch(targetUrl)
           .then((res) => (res.ok ? res.blob() : null))
           .then((blob) => {
             if (blob) {
@@ -184,8 +187,11 @@ export default function CanvasPanel({
     const safeTitle = (artifact.title || 'query-vault-export').replace(/[^a-z0-9-_]+/gi, '_');
 
     if (artifact.downloadUrl) {
+      const targetUrl = /^https?:\/\//i.test(artifact.downloadUrl)
+        ? artifact.downloadUrl
+        : `${cleanApiUrl()}${artifact.downloadUrl}`;
       try {
-        const res = await fetch(`${cleanApiUrl()}${artifact.downloadUrl}`);
+        const res = await fetch(targetUrl);
         if (res.ok) {
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
@@ -421,7 +427,7 @@ export default function CanvasPanel({
           <div className="flex-1 overflow-auto rounded-2xl bg-zinc-900/70 border border-zinc-800 flex items-center justify-center p-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`${cleanApiUrl()}${artifact.downloadUrl}`}
+              src={/^https?:\/\//i.test(artifact.downloadUrl) ? artifact.downloadUrl : `${cleanApiUrl()}${artifact.downloadUrl}`}
               alt={artifact.title}
               className="max-w-full max-h-full rounded-xl object-contain shadow-2xl"
             />

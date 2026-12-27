@@ -16,7 +16,7 @@
   <b>Dual-Engine Vector Retrieval • Whisper Audio Speech-to-Text • LangGraph + Reusable MCP Server • iLovePDF-Style Utility Suite • Universal Sandboxed File Attachments • Interactive Canvas • Studio Default &amp; Minecraft Pixel Themes with 3D Mascot</b>
 </p>
 
-[🌐 Live Application](https://multimodal-chatbot-multiluinguial.vercel.app/) • [📖 System Architecture](#-system-architecture) • [🕸️ LangGraph & MCP](#-langgraph-orchestration--reusable-mcp-server) • [🛡️ Cyber Security](#-cyber-security--ai-guardrails) • [🛠️ Tool Suite](#-automated-tool-calling--free-generation-suite) • [🎨 Theme Motion Engine](#-quad-theme-morphing--3d-voxel-motion)
+[🌐 Live Application](https://multimodal-chatbot-multiluinguial.vercel.app/) • [📖 System Architecture](#-system-architecture) • [🕸️ LangGraph & MCP](#-langgraph-orchestration--reusable-mcp-server) • [🛡️ Security & DevSecOps](#-cyber-security--ai-guardrails) • [🛠️ 7-App Utility Suite](#-automated-tool-calling--7-app-utility-suite) • [⚙️ Quick Start](#-environment-configuration--deployment)
 
 ---
 
@@ -24,23 +24,45 @@
 
 ## 📑 Table of Contents
 - [Executive Overview](#-executive-overview)
-- [System Architecture & Flow Graphs](#-system-architecture)
+- [Repository Structure](#-repository-structure)
+- [System Architecture & Stateless Data Flow](#-system-architecture)
 - [Cyber Security & AI Guardrails](#-cyber-security--ai-guardrails)
-- [Automated Tool Calling & Free Generation Suite](#-automated-tool-calling--free-generation-suite)
+- [Automated Tool Calling & 7-App Utility Suite](#-automated-tool-calling--7-app-utility-suite)
 - [LangGraph Orchestration & Reusable MCP Server](#-langgraph-orchestration--reusable-mcp-server)
 - [Interactive Canvas Workspace](#-interactive-canvas-workspace)
 - [Dual-RAG Intelligence Pipelines](#-dual-rag-intelligence-pipelines)
-- [Quad-Theme Morphing & 3D Voxel Motion](#-quad-theme-morphing--3d-voxel-motion)
+- [Dual-Theme Morphing, Ambient Motion & Minecraft Arcade](#-dual-theme-morphing-ambient-motion--minecraft-arcade)
 - [36-Glyph Project Workspaces](#-36-glyph-project-workspaces)
 - [API Reference Specifications](#-api-reference-specifications)
+- [DevSecOps & Git Leak Prevention](#-devsecops--git-leak-prevention-pipeline)
 - [Environment Configuration & Deployment](#-environment-configuration--deployment)
-- [Industrial Standards & Clean Code Architecture](#-industrial-standards--clean-code-architecture)
+- [Engineering Standards](#-engineering-standards)
 
 ---
 
 ## 🌟 Executive Overview
 
-**Query Vault 2.0** is an enterprise-grade, multimodal AI platform designed for high-concurrency neural knowledge extraction, live speech-to-text intelligence, sandboxed computation, and programmatic document synthesis. Built with a decoupled **modular micro-component frontend** in Next.js 14 and an **asynchronous FastAPI backend**, it combines state-of-the-art LLMs (Groq LLaMA 3.3-70B) with strict defense-in-depth security guardrails and free open-source file generation tools.
+**Query Vault 2.0** is a stateless, enterprise-grade multimodal AI platform designed for grounded neural knowledge extraction, speech-to-text intelligence, sandboxed code execution, and programmatic document synthesis. Built with a modular **Next.js 14** frontend and an asynchronous **FastAPI** backend, it pairs **Groq LLaMA 3.3-70B** and **Whisper Large-v3** with a standalone **Model Context Protocol (MCP)** server, defense-in-depth OWASP guardrails, and a 7-application **Document & File Utility Suite**.
+
+---
+
+## 📂 Repository Structure
+
+```text
+multimodal_chatbot_multiluinguial/
+├── frontend/                   # Next.js 14 App Router + Tailwind CSS + Three.js
+│   └── app/chat/
+│       ├── components/         # Modular UI: UtilitySection, UtilityWorkspace, CanvasPanel, Sidebar, etc.
+│       └── types/              # Strict TypeScript interfaces
+├── backend/                    # Asynchronous FastAPI Gateway & LangGraph Orchestrator
+│   ├── db/                     # Polyglot persistence (Supabase PostgreSQL, MongoDB Atlas, Redis Cloud)
+│   ├── routers/                # /auth, /docs, /audio, /conversations, /projects, /tools
+│   ├── services/               # RAG, Whisper Audio RAG, Guardrails, MCP Client, Supabase Storage
+│   └── tests/                  # Pytest API & guardrail test suite
+├── MCP SERVER/                 # Decoupled FastMCP 2.x tool server (PDF, DOCX, Excel, PPTX, OCR, Image, ZIP)
+├── scripts/                    # Local pre-push secret scanner (check_secrets.py)
+└── .github/workflows/          # CI pipelines (Gitleaks secret scanning)
+```
 
 ---
 
@@ -90,19 +112,67 @@ flowchart TB
         WebTools["🌐 Live Web Search (DDGS) & Email/Text Utilities"]
     end
 
-    subgraph Storage_Layer ["Storage & Vector Persistence"]
-        Postgres[(🗄️ PostgreSQL via SQLAlchemy)]
-        Pinecone[(🌲 Pinecone Serverless Namespaces)]
-        FAISS[(⚡ In-Memory FAISS Temporal Store)]
-        StaticStore[(📁 Static Artifacts & Generated Media)]
+    subgraph Storage_Layer ["Polyglot Persistence, Object Storage & Stateless Cache"]
+        Postgres[(🗄️ Supabase PostgreSQL — Users Auth Only)]
+        SupaStore[(☁️ Supabase Storage — Generated Files, Audio & Artifacts)]
+        Redis[(⚡ Redis Cloud — Hot Session & Audio Cache 2h TTL)]
+        Mongo[(🍃 MongoDB Atlas — Projects, Files, Sessions & Audio Segments)]
+        Pinecone[(🌲 Pinecone Serverless — Multi-Tenant Vector RAG)]
+        FAISS[(🧠 On-Demand FAISS — Rebuilt from Redis/Mongo Audio Segments)]
     end
 
     Client_Layer --> Security_Perimeter
     Security_Perimeter --> API_Gateway
     API_Gateway --> Intelligence_Core
     Intelligence_Core --> Tool_Engines
-    Intelligence_Core --> Storage_Layer
-    Tool_Engines --> StaticStore
+    API_Gateway --> Postgres
+    API_Gateway --> Redis
+    Redis -.->|"Cache Miss Fallback"| Mongo
+    Intelligence_Core --> Pinecone
+    Intelligence_Core --> FAISS
+    Tool_Engines --> SupaStore
+    SupaStore -.->|"Signed / Public URL Only"| Mongo
+```
+
+### 🗄️ Polyglot Data Architecture & Stateless Session Flow
+
+Query Vault 2.0 uses a **purpose-built polyglot storage design** with strict per-user isolation and **URL-only artifact references** (raw binary PDFs, DOCX, PPTX, Excel, and MP3 files are uploaded to Supabase Storage, never stored as blobs in MongoDB or Redis):
+
+| Store | Responsibility | Isolation Key |
+| :--- | :--- | :--- |
+| **PostgreSQL (Supabase)** | User registration, login, and JWT identity (`users` table only) | `user.id` / `username` |
+| **Supabase Storage** | Durable object storage for generated PDFs, DOCX, PPTX, XLSX, charts, TTS `.mp3`, and utility outputs | `generated/{user_id}/...` |
+| **Redis Cloud** | Low-latency stateless chat & audio session cache (`2h` sliding TTL) | `qv:chat:{user_id}:{session_id}`, `qv:audio:{session_id}` |
+| **MongoDB Atlas** | Durable `projects`, `project_files`, `conversations`, `messages`, `chat_sessions`, `chat_messages`, `audio_sessions` | `{ user_id, session_id }` / `owner_id` |
+| **Pinecone Serverless** | 384-dim `all-MiniLM-L6-v2` embeddings for Document & Project RAG | `user_{user_id}` / `project_{project_id}` |
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 👤 User
+    participant FE as 🖥️ Next.js (sessionStorage TTL)
+    participant API as ⚡ FastAPI Gateway (JWT)
+    participant PG as 🗄️ Supabase PostgreSQL
+    participant RD as ⚡ Redis Cloud (2h TTL)
+    participant MG as 🍃 MongoDB Atlas
+    participant LG as 🧠 LangGraph + MCP Server
+
+    User->>FE: Sends Chat / Refreshes Page
+    FE->>API: POST /chat or GET /conversations/mongo/sessions/{session_id}
+    API->>PG: Verify JWT User (users table)
+    API->>RD: Check qv:chat:{user_id}:{session_id}
+    alt Redis Cache Hit
+        RD-->>API: Return hot session turns
+    else Redis Miss / Expired
+        API->>MG: Query chat_messages ({ user_id, session_id })
+        MG-->>API: Return durable history
+        API->>RD: Re-warm Redis cache (EX=7200)
+    end
+    API->>LG: Execute Guardrails -> Router -> Tool / RAG
+    LG-->>API: Response + Artifact
+    API->>MG: Write-through chat_sessions + chat_messages
+    API->>RD: Append turn & refresh 2h TTL
+    API-->>FE: Streamed/JSON Response
 ```
 
 ### 💬 Sequence Diagram: Prompt Processing & Automatic Tool Dispatch
@@ -173,9 +243,9 @@ Pinecone Database Index: "queryvault"
 
 ---
 
-## 🛠️ Automated Tool Calling & Free Generation Suite
+## 🛠️ Automated Tool Calling & 7-App Utility Suite
 
-The **LangGraph Orchestrator** automatically routes user intent to the appropriate **MCP SERVER** tool or RAG pipeline:
+The **LangGraph Orchestrator** automatically routes user intent to the appropriate **MCP SERVER** tool or RAG pipeline, while the **Utility Studio** exposes 30 tools organized into **7 dedicated split-pane applications** (`PDF Organizer`, `Document & OCR Converter`, `Compression Lab`, `Image Studio`, `PDF Editor`, `PDF Security Vault`, and `Data & Archive Workbench`):
 
 | Tool | Trigger | Backend Engine | Output | Cost |
 | :--- | :--- | :--- | :--- | :--- |
@@ -313,8 +383,8 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
   {
     "mcpServers": {
       "query-vault-tools": {
-        "command": "C:\\Users\\Divyanshu\\Downloads\\multimodal_chatbot_multiluinguial\\MCP SERVER\\.venv\\Scripts\\python.exe",
-        "args": ["C:\\Users\\Divyanshu\\Downloads\\multimodal_chatbot_multiluinguial\\MCP SERVER\\server.py"]
+        "command": "<REPO_ROOT>/MCP SERVER/.venv/Scripts/python.exe",
+        "args": ["<REPO_ROOT>/MCP SERVER/server.py"]
       }
     }
   }
@@ -348,9 +418,18 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
 - `POST /tools/generate/docx` — Compile formatted Word document.
 - `POST /tools/generate/skill` — AI-assisted custom `/slash` skill builder.
 - `POST /tools/execute` — Execute Python/JS/Frontend code in a sandboxed runner.
-- `POST /tools/inspect-file` — Save and inspect any uploaded chat attachment in an isolated Python sandbox (or return preview metadata/URL).
-- `POST /tools/utility/run` — Execute iLovePDF-style document, compression, security, image, and data/ZIP MCP utility tools.
+- `POST /tools/inspect-file` — Save and inspect any uploaded chat attachment in an isolated Python sandbox (with free MCP RapidOCR fallback for scanned PDFs/images).
+- `POST /tools/utility/run` & `POST /tools/utility/stream` — Execute 30 iLovePDF-style document, OCR, compression, security, image, and data/ZIP MCP utility tools with real-time NDJSON progress streaming.
+- `GET /conversations/mongo/sessions` & `GET /conversations/mongo/sessions/{session_id}` — List and restore per-user, per-session history (Redis cache first, MongoDB fallback).
 - `POST /chat/resume` — Resume LangGraph `interrupt` custom-generation workflows.
+
+---
+
+## 🔐 DevSecOps & Git Leak Prevention Pipeline
+
+To prevent accidental commits or pushes of API keys and database URIs:
+- **GitHub Actions CI ([.github/workflows/gitleaks.yml](.github/workflows/gitleaks.yml))**: Runs `gitleaks/gitleaks-action@v2` across full commit history on every `push` and `pull_request` using [.gitleaks.toml](.gitleaks.toml) (detecting Groq, Pinecone, MongoDB Atlas, Redis, PostgreSQL, and private key leaks).
+- **Local Pre-Push Hook ([scripts/check_secrets.py](scripts/check_secrets.py) + `.git/hooks/pre-push`)**: Automatically scans tracked files before every `git push` and blocks the push if any real secret or `.env` file is staged/tracked.
 
 ---
 
@@ -358,17 +437,31 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
 
 ### Backend `.env` Configuration
 ```env
-# Database
+# PostgreSQL (Supabase — users auth only)
 DATABASE_URL=
+
+# MongoDB Atlas (Projects, Files, Conversations, Sessions & Messages)
+MONGODB_URI=
+MONGODB_DB_NAME=queryvault
+
+# Redis Cloud (Stateless Session Cache)
+REDIS_URL=
+REDIS_SESSION_TTL_SECONDS=7200
 
 # AI Inference Keys
 GROQ_API_KEY=
 PINECONE_API_KEY=
-PINECONE_INDEX_NAME=
+PINECONE_INDEX_NAME=queryvault
 
 # Authentication & Security
 JWT_SECRET_KEY=
 FRONTEND_URL=
+MCP_SERVER_URL=http://127.0.0.1:8001/mcp
+
+# Supabase Storage (URL-only object persistence for generated artifacts & audio)
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_STORAGE_BUCKET=queryvault-db
 ```
 
 ### Installation Steps
@@ -405,12 +498,12 @@ Visit **`http://localhost:3000/chat`** to access Query Vault 2.0!
 
 ---
 
-## 🏛️ Industrial Standards & Clean Code Architecture
+## 🏛️ Engineering Standards
 
-- **Clean Decoupled Modularity**: Frontend split into focused, single-responsibility components under `app/chat/components/` and strict typing under `types/chat.ts`.
-- **Zero-Error Type Safety**: Verified with `npx tsc --noEmit` with 0 warnings.
-- **OWASP Compliance**: Secure credential hashing with bcrypt, sanitized inputs, rate limits, and cross-site scripting prevention.
-- **Graceful Offline Fallbacks**: LocalStorage synchronization keeps conversations accessible even during network interruptions.
+- **Clean Decoupled Modularity**: Frontend split into focused single-responsibility modules under `frontend/app/chat/components/` (including `UtilitySection.tsx`, `UtilityWorkspace.tsx`, and `utilityCatalog.tsx`), with shared backend invocation helpers (`_prepare_utility_invocation`) eliminating endpoint duplication.
+- **Stateless Horizontal Scalability**: Chat sessions, audio transcription segments, and generated file URLs are persisted in Redis Cloud, MongoDB Atlas, and Supabase Storage so any worker instance can serve any request without local state.
+- **Verified Quality Gates**: TypeScript type-checking (`tsc --noEmit`), ESLint (`next lint`), Python syntax verification (`py_compile`), and automated secret scanning (`gitleaks` + local `pre-push` hook).
+- **OWASP Compliance**: Bcrypt password hashing, JWT Bearer isolation, input sanitization, PII masking, and strict CORS/security headers.
 
 ---
 

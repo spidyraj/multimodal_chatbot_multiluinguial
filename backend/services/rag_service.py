@@ -65,8 +65,14 @@ class RAGService:
             except Exception as e:
                 print(f"Namespace delete warning (safe to ignore if empty): {e}")
 
-        ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".txt", ".md"}
+        ALLOWED_EXTENSIONS = {
+            ".pdf", ".docx", ".doc", ".txt", ".md",
+            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff",
+        }
         MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
+
+        import tempfile
+        from services.mcp_client import call_mcp_tool
 
         text = ""
         for file in files:
@@ -74,7 +80,7 @@ class RAGService:
             file_extension = os.path.splitext(safe_filename)[1].lower()
 
             if file_extension not in ALLOWED_EXTENSIONS and file_extension not in [".mp3", ".wav", ".m4a"]:
-                raise Exception(f"File '{safe_filename}' has unsupported extension. Allowed: PDF, DOCX, TXT, MD, MP3, WAV, M4A")
+                raise Exception(f"File '{safe_filename}' has unsupported extension. Allowed: PDF, DOCX, TXT, MD, Images (PNG/JPG/WEBP), MP3, WAV, M4A")
 
             # Check file size if available
             try:
@@ -89,13 +95,56 @@ class RAGService:
                 file.file.seek(0)
 
             if file_extension == ".pdf":
-                pdf_reader = PdfReader(file.file)
+                file_bytes = file.file.read()
+                from io import BytesIO
+                pdf_reader = PdfReader(BytesIO(file_bytes))
+                pdf_text = ""
                 for page in pdf_reader.pages:
-                    text += (page.extract_text() or "") + "\n"
+                    pdf_text += (page.extract_text() or "") + "\n"
+                if len(pdf_text.strip()) < 40:
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                        tmp.write(file_bytes)
+                        tmp_path = tmp.name
+                    try:
+                        ocr_res = call_mcp_tool("ocr_document", {"file_path": tmp_path})
+                        ocr_txt = (ocr_res or {}).get("extracted_text", "")
+                        if ocr_txt and ocr_txt != "(No readable text detected by OCR.)":
+                            pdf_text = ocr_txt
+                    finally:
+                        if os.path.exists(tmp_path):
+                            os.remove(tmp_path)
+                text += pdf_text + "\n"
+            elif file_extension in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}:
+                file_bytes = file.file.read()
+                with tempfile.NamedTemporaryFile(delete=False, suffix=file_extension) as tmp:
+                    tmp.write(file_bytes)
+                    tmp_path = tmp.name
+                try:
+                    ocr_res = call_mcp_tool("ocr_document", {"file_path": tmp_path})
+                    ocr_txt = (ocr_res or {}).get("extracted_text", "")
+                    if ocr_txt and ocr_txt != "(No readable text detected by OCR.)":
+                        text += ocr_txt + "\n"
+                finally:
+                    if os.path.exists(tmp_path):
+                        os.remove(tmp_path)
             elif file_extension == ".docx":
-                doc = docx.Document(file.file)
-                for para in doc.paragraphs:
-                    text += para.text + "\n"
+                file_bytes = file.file.read()
+                from io import BytesIO
+                doc = docx.Document(BytesIO(file_bytes))
+                doc_text = "\n".join(para.text for para in doc.paragraphs if para.text.strip())
+                if len(doc_text.strip()) < 40:
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".docx") as tmp:
+                        tmp.write(file_bytes)
+                        tmp_path = tmp.name
+                    try:
+                        ocr_res = call_mcp_tool("ocr_document", {"file_path": tmp_path})
+                        ocr_txt = (ocr_res or {}).get("extracted_text", "")
+                        if ocr_txt and ocr_txt != "(No readable text detected by OCR.)":
+                            doc_text = ocr_txt
+                    finally:
+                        if os.path.exists(tmp_path):
+                            os.remove(tmp_path)
+                text += doc_text + "\n"
             elif file_extension in [".mp3", ".wav", ".m4a"]:
                 file.file.seek(0)
                 headers = {"Authorization": f"Bearer {os.getenv('GROQ_API_KEY')}"}

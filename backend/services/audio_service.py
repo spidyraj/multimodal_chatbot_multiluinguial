@@ -10,6 +10,10 @@ from langchain.docstore.document import Document
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from gtts import gTTS
 
+from db.mongo import save_audio_session_mongo, get_audio_session_mongo
+from db.redis_store import cache_audio_session_redis, get_audio_session_redis
+from services.storage_service import upload_file_to_supabase
+
 
 from collections import OrderedDict
 
@@ -108,13 +112,42 @@ class AudioService:
             "filename": filename
         }
 
+        payload = {
+            "session_id": session_id,
+            "filename": filename,
+            "transcript": transcript,
+            "segments": segments,
+            "summary": summary,
+        }
+        try:
+            cache_audio_session_redis(session_id, payload)
+        except Exception:
+            pass
+        try:
+            save_audio_session_mongo(session_id, filename, transcript, segments, summary)
+        except Exception:
+            pass
+
         return {"session_id": session_id, "transcript": transcript, "summary": summary, "segments": segments}
 
 
     def chat(self, session_id: str, question: str, chat_history: list, language: str = "English") -> dict:
-        """Chat with the audio content using RAG."""
+        """Chat with the audio content using RAG (stateless: recovers from Redis/MongoDB on miss)."""
         if session_id not in self.sessions:
-            return {"answer": "Session expired. Please re-upload the audio file.", "audio_url": None}
+            recovered = get_audio_session_redis(session_id) or get_audio_session_mongo(session_id)
+            if not recovered:
+                return {"answer": "Session expired. Please re-upload the audio file.", "audio_url": None}
+            rebuilt_vs = self._build_vector_store(
+                recovered.get("transcript", ""),
+                recovered.get("segments") or [],
+            )
+            if len(self.sessions) >= self.max_sessions:
+                self.sessions.popitem(last=False)
+            self.sessions[session_id] = {
+                "transcript": recovered.get("transcript", ""),
+                "vector_store": rebuilt_vs,
+                "filename": recovered.get("filename", "audio"),
+            }
 
         system_prompt = f"You are a professional AI Assistant. Reply in {language} and always reference timestamps if mentioned."
         if language == "Hindi":
@@ -142,5 +175,6 @@ Question: {{question}}
         os.makedirs(os.path.dirname(audio_path), exist_ok=True)
         tts_lang = "hi" if language == "Hindi" else "en"
         gTTS(text=answer_text, lang=tts_lang).save(audio_path)
+        cloud_audio_url = upload_file_to_supabase(audio_path, "audio", audio_filename, "audio/mpeg")
 
-        return {"answer": answer_text, "audio_url": f"/static/audio/{audio_filename}"}
+        return {"answer": answer_text, "audio_url": cloud_audio_url or f"/static/audio/{audio_filename}"}

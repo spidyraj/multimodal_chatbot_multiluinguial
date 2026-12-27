@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi.responses import StreamingResponse
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 import json
@@ -14,6 +16,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from services.mcp_client import call_mcp_tool
 from services.guardrails_service import GuardrailsService
+from services.storage_service import upload_file_to_supabase, upload_bytes_to_supabase
+from db.mongo import mongo_record_file_artifact
 
 router = APIRouter()
 
@@ -224,13 +228,24 @@ result = {
 
 try:
     if ext == ".pdf":
-        from PyPDF2 import PdfReader
-        reader = PdfReader(file_path)
         pages = []
-        for idx, page in enumerate(reader.pages[:40]):
-            txt = (page.extract_text() or "").strip()
-            if txt:
-                pages.append(f"## Page {idx + 1}\n{txt}")
+        try:
+            import fitz
+            doc = fitz.open(file_path)
+            for idx, page in enumerate(doc):
+                if idx >= 100:
+                    break
+                txt = (page.get_text("text") or "").strip()
+                if txt:
+                    pages.append(f"## Page {idx + 1}\n{txt}")
+            doc.close()
+        except Exception:
+            from PyPDF2 import PdfReader
+            reader = PdfReader(file_path)
+            for idx, page in enumerate(reader.pages[:100]):
+                txt = (page.extract_text() or "").strip()
+                if txt:
+                    pages.append(f"## Page {idx + 1}\n{txt}")
         combined = clip("\n\n".join(pages))
         result["preview_type"] = "pdf"
         result["language"] = "markdown"
@@ -384,6 +399,24 @@ async def inspect_uploaded_file(
     with open(saved_path, "wb") as f:
         f.write(content)
 
+    cloud_upload_url = upload_bytes_to_supabase(
+        content,
+        remote_folder=f"uploads/user_{current_user.id}",
+        filename=unique_name,
+        content_type=file.content_type,
+    )
+    final_upload_url = cloud_upload_url or f"/static/uploads/{unique_name}"
+    try:
+        mongo_record_file_artifact(
+            user_id=current_user.id,
+            kind="uploaded",
+            filename=raw_name,
+            file_url=final_upload_url,
+            tool="inspect_file",
+        )
+    except Exception:
+        pass
+
     parsed: Dict[str, Any] = {
         "preview_type": "pdf" if ext == ".pdf" else "binary",
         "language": "text",
@@ -394,7 +427,7 @@ async def inspect_uploaded_file(
     try:
         with tempfile.TemporaryDirectory() as tmp_dir:
             proc = subprocess.run(
-                [sys.executable, "-s", "-c", _SANDBOX_FILE_INSPECT_SCRIPT, saved_path, ext, "24000"],
+                [sys.executable, "-s", "-c", _SANDBOX_FILE_INSPECT_SCRIPT, saved_path, ext, "60000"],
                 cwd=tmp_dir,
                 env={"PATH": os.environ.get("PATH", ""), "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")},
                 capture_output=True,
@@ -410,6 +443,20 @@ async def inspect_uploaded_file(
     except Exception as exc:
         parsed["note"] = f"Sandbox inspection failed: {exc}"
 
+    # If a PDF or image has no embedded text, try free MCP OCR automatically
+    if not parsed.get("can_read") and ext in (".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"):
+        try:
+            gen_dir = os.path.abspath(os.path.join("static", "generated"))
+            os.makedirs(gen_dir, exist_ok=True)
+            ocr_res = call_mcp_tool("ocr_document", {"file_path": saved_path, "output_dir": gen_dir})
+            ocr_txt = (ocr_res or {}).get("extracted_text", "")
+            if ocr_txt and ocr_txt != "(No readable text detected by OCR.)":
+                parsed["extracted_text"] = ocr_txt[:24000]
+                parsed["can_read"] = True
+                parsed["note"] = "Text extracted via free MCP OCR."
+        except Exception:
+            pass
+
     return {
         "filename": raw_name,
         "size_bytes": len(content),
@@ -419,19 +466,52 @@ async def inspect_uploaded_file(
         "can_read": bool(parsed.get("can_read", False)),
         "sandboxed": True,
         "extracted_text": parsed.get("extracted_text", ""),
-        "download_url": f"/static/uploads/{unique_name}",
+        "download_url": final_upload_url,
         "note": parsed.get("note", ""),
     }
 
 
-@router.post("/utility/run")
-async def run_document_utility(
-    tool: str = Form(...),
-    options: str = Form("{}"),
-    files: List[UploadFile] = File(...),
-    current_user: User = Depends(get_current_user),
-):
-    """Execute an iLovePDF-style document utility tool via the MCP server."""
+def _publish_generated_urls(user_id: int, tool_name: str, res: Dict[str, Any]) -> Dict[str, Any]:
+    """Upload generated artifacts to Supabase Storage (fallback to /static/generated/) and record URLs in MongoDB."""
+    filename = res.get("filename", "")
+    gen_dir = os.path.abspath(os.path.join("static", "generated"))
+    primary_local = res.get("file_path") or res.get("filepath") or os.path.join(gen_dir, filename)
+    cloud_url = upload_file_to_supabase(
+        primary_local,
+        remote_folder=f"generated/user_{user_id}",
+        filename=filename,
+    )
+    download_url = cloud_url or f"/static/generated/{filename}"
+    try:
+        mongo_record_file_artifact(
+            user_id=user_id,
+            kind="generated",
+            filename=filename,
+            file_url=download_url,
+            tool=tool_name,
+        )
+    except Exception:
+        pass
+
+    output_urls: List[str] = []
+    for p in (res.get("output_files") or []):
+        bn = os.path.basename(p)
+        u = upload_file_to_supabase(p, remote_folder=f"generated/user_{user_id}", filename=bn)
+        output_urls.append(u or f"/static/generated/{bn}")
+
+    return {
+        **res,
+        "download_url": download_url,
+        "output_urls": output_urls,
+    }
+
+
+async def _prepare_utility_invocation(
+    tool: str,
+    options: str,
+    files: List[UploadFile],
+) -> tuple[str, Dict[str, Any], List[str]]:
+    """Validate uploaded files, persist them temporarily, and build MCP tool arguments."""
     if not files:
         raise HTTPException(status_code=400, detail="Please upload at least one file.")
 
@@ -548,9 +628,25 @@ async def run_document_utility(
     elif tool_name == "watermark_image":
         args["file_path"] = saved_paths[0]
         args["watermark_text"] = str(opts.get("watermark_text") or "CONFIDENTIAL")
+    elif tool_name == "ocr_document":
+        args["file_path"] = saved_paths[0]
+        args["dpi"] = int(opts.get("dpi") or 180)
+        args["output_format"] = str(opts.get("output_format") or "txt")
     else:
         raise HTTPException(status_code=400, detail=f"Unknown utility tool '{tool_name}'.")
 
+    return tool_name, args, saved_paths
+
+
+@router.post("/utility/run")
+async def run_document_utility(
+    tool: str = Form(...),
+    options: str = Form("{}"),
+    files: List[UploadFile] = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """Execute an iLovePDF-style document utility tool via the MCP server."""
+    tool_name, args, _ = await _prepare_utility_invocation(tool, options, files)
     try:
         res = call_mcp_tool(tool_name, args)
     except Exception as exc:
@@ -560,9 +656,44 @@ async def run_document_utility(
         raise HTTPException(status_code=500, detail=str(res["error"]))
 
     filename = res.get("filename", "")
-    output_files = res.get("output_files") or []
-    return {
-        **res,
-        "download_url": f"/static/generated/{filename}" if filename else None,
-        "output_urls": [f"/static/generated/{os.path.basename(p)}" for p in output_files],
-    }
+    if not filename:
+        raise HTTPException(
+            status_code=500,
+            detail=res.get("raw_text") or "Utility completed without returning an output file.",
+        )
+    return _publish_generated_urls(current_user.id, tool_name, res)
+
+
+@router.post("/utility/stream")
+async def stream_document_utility(
+    tool: str = Form(...),
+    options: str = Form("{}"),
+    files: List[UploadFile] = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """Stream real-time backend progress milestones (NDJSON) while running a document utility tool."""
+    tool_name, args, saved_paths = await _prepare_utility_invocation(tool, options, files)
+
+    async def event_generator():
+        yield json.dumps({"progress": 25, "stage": f"Uploaded {len(saved_paths)} file(s). Initializing..."}) + "\n"
+        yield json.dumps({"progress": 50, "stage": f"Processing {tool_name.replace('_', ' ')}..."}) + "\n"
+        try:
+            res = await run_in_threadpool(call_mcp_tool, tool_name, args)
+        except Exception as exc:
+            yield json.dumps({"error": f"Utility execution failed: {exc}"}) + "\n"
+            return
+
+        if isinstance(res, dict) and res.get("error"):
+            yield json.dumps({"error": str(res["error"])}) + "\n"
+            return
+
+        out_filename = res.get("filename", "")
+        if not out_filename:
+            yield json.dumps({"error": res.get("raw_text") or "Utility completed without returning an output file."}) + "\n"
+            return
+
+        yield json.dumps({"progress": 85, "stage": "Uploading & finalizing output..."}) + "\n"
+        payload = await run_in_threadpool(_publish_generated_urls, current_user.id, tool_name, res)
+        yield json.dumps({"progress": 100, "stage": "Complete!", "result": payload}) + "\n"
+
+    return StreamingResponse(event_generator(), media_type="application/x-ndjson")

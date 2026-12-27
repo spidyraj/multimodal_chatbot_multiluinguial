@@ -65,13 +65,13 @@ export default function UploadDropzone({
                 Click to upload documents
               </span>
               <span className="text-zinc-500 text-xs mt-1">
-                PDF, DOCX, TXT (Vector RAG Knowledge)
+                PDF, Scanned PDF, DOCX, TXT, Images (Vector RAG + Free OCR)
               </span>
             </>
           )}
           <input
             type="file"
-            accept=".pdf,.doc,.docx,.txt"
+            accept=".pdf,.doc,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,.bmp,.tiff"
             className="hidden"
             multiple
             onChange={onFileSelect}

@@ -49,6 +49,9 @@ export default function ChatPage() {
   const queuedMessagesRef = useRef<string[]>([]);
   const [attachedFiles, setAttachedFiles] = useState<AttachedFileItem[]>([]);
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [chatSessionId, setChatSessionId] = useState<string>(
+    () => `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  );
   const sessionHydratedRef = useRef(false);
   const restoredFromSessionRef = useRef(false);
   const prevScopeRef = useRef<{ tab: string; mode: string; projectId: number | null } | null>(null);
@@ -267,6 +270,9 @@ export default function ChatPage() {
             queuedMessagesRef.current = parsed.queuedMessages;
             setQueuedMessages(parsed.queuedMessages);
           }
+          if (typeof parsed.chatSessionId === 'string' && parsed.chatSessionId) {
+            setChatSessionId(parsed.chatSessionId);
+          }
           if (parsed.activeCanvasArtifact) setActiveCanvasArtifact(parsed.activeCanvasArtifact);
           if (typeof parsed.showCanvas === 'boolean') setShowCanvas(parsed.showCanvas);
         } else {
@@ -293,6 +299,7 @@ export default function ChatPage() {
         input,
         attachedFiles,
         queuedMessages,
+        chatSessionId,
         activeCanvasArtifact,
         showCanvas,
       };
@@ -308,6 +315,7 @@ export default function ChatPage() {
     input,
     attachedFiles,
     queuedMessages,
+    chatSessionId,
     activeCanvasArtifact,
     showCanvas,
   ]);
@@ -318,6 +326,27 @@ export default function ChatPage() {
     const fetchHistory = async () => {
       if (restoredFromSessionRef.current) return;
       try {
+        // 1. Try stateless Redis -> MongoDB session context first
+        if (chatSessionId) {
+          const sessRes = await fetch(`${cleanApiUrl()}/conversations/mongo/sessions/${encodeURIComponent(chatSessionId)}?limit=200`, {
+            headers: authHeaders(),
+          });
+          if (sessRes.ok) {
+            const sessData: { messages?: { role: string; content: string; metadata?: { audio_url?: string } }[] } = await sessRes.json();
+            if (Array.isArray(sessData.messages) && sessData.messages.length > 0) {
+              setRagMessages(
+                sessData.messages.map((m) => ({
+                  role: m.role as 'user' | 'bot',
+                  content: m.content,
+                  audioUrl: m.metadata?.audio_url,
+                }))
+              );
+              return;
+            }
+          }
+        }
+
+        // 2. Fallback to legacy SQL history
         const res = await fetch(`${cleanApiUrl()}/conversations/history?limit=100`, {
           headers: authHeaders(),
         });
@@ -749,6 +778,7 @@ export default function ChatPage() {
             mode: chatMode,
             approval_mode: 'custom',
             custom_instructions: combinedCustomInstructions,
+            session_id: chatSessionId,
           }),
         });
         if (res.ok) {
@@ -1138,8 +1168,6 @@ export default function ChatPage() {
         setMobileSidebarOpen={setMobileSidebarOpen}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        utilityCategory={utilityCategory}
-        onSelectUtilityCategory={setUtilityCategory}
         skillsCount={allSkills.length}
         chatMode={chatMode}
         setChatMode={setChatMode}
@@ -1166,6 +1194,7 @@ export default function ChatPage() {
           setMobileSidebarOpen(false);
           setShowCanvas(false);
           setActiveCanvasArtifact(null);
+          setChatSessionId(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
           try {
             sessionStorage.removeItem(SESSION_STORAGE_KEY);
           } catch {

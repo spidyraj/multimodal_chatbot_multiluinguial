@@ -31,6 +31,9 @@ flask-cors>=4.0.0
 ddgs>=9.0.0
 pypdf>=5.0.0
 pymupdf>=1.25.0
+pymongo>=4.6.0
+dnspython>=2.7.0
+redis>=5.0.0
 --extra-index-url https://download.pytorch.org/whl/cpu
 transformers
 torch

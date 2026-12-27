@@ -86,6 +86,7 @@ from tools import (
     convert_image as _convert_image,
     crop_rotate_image as _crop_rotate_image,
     watermark_image as _watermark_image,
+    ocr_document as _ocr_document,
 )
 
 SERVER_SYSTEM_INSTRUCTIONS = """You are connected to the Query Vault Reusable MCP Tool Server.
@@ -335,90 +336,6 @@ def generate_docx(
 ) -> Dict[str, str]:
     """Generate a Word (.docx) document supporting headings, bullet lists, tables, and optional embedded chart."""
     return _generate_docx(title=title, content=content, table_data=table_data, chart_spec=chart_spec)
-
-
-@mcp.tool()
-def generate_pptx(
-    title: Annotated[str, Field(description="Presentation title shown on the cover slide.")],
-    slides: Annotated[
-        List[Dict[str, Any]],
-        Field(description="List of slide objects: [{'title': '...', 'bullets': ['...'], 'notes': '...'}]."),
-    ],
-    subtitle: Annotated[str, Field(description="Optional subtitle on the cover slide.")] = "",
-) -> Dict[str, str]:
-    """Generate a styled 16:9 PowerPoint (.pptx) presentation and return its filename, filepath, and download_url."""
-    return _generate_pptx(title=title, slides=slides, subtitle=subtitle)
-
-
-@mcp.tool()
-def write_email(
-    subject: Annotated[str, Field(description="Concise, action-oriented email subject line (ideally <= 60 chars).")],
-    body_paragraphs: Annotated[
-        List[str],
-        Field(description="Ordered list of short, clear body paragraphs (2-4 sentences each)."),
-    ],
-    recipient_name: Annotated[str, Field(description="Optional recipient first or full name for greeting.")] = "",
-    to: Annotated[str, Field(description="Optional recipient email address.")] = "",
-    cc: Annotated[str, Field(description="Optional CC email address(es).")] = "",
-    bullet_points: Annotated[
-        Optional[List[str]],
-        Field(description="Optional list of key takeaways or action items rendered as bullets."),
-    ] = None,
-    call_to_action: Annotated[
-        str,
-        Field(description="Optional closing sentence specifying next steps or requested reply."),
-    ] = "",
-    tone: Annotated[
-        Literal["formal", "friendly", "concise", "persuasive", "apology", "follow_up"],
-        Field(description="Email tone controlling greeting and sign-off style."),
-    ] = "formal",
-    sender_name: Annotated[str, Field(description="Optional sender name for signature.")] = "",
-    sender_title: Annotated[str, Field(description="Optional sender role/title under signature.")] = "",
-) -> Dict[str, str]:
-    """
-    Format a professional, ready-to-send email with Subject/To/Cc headers, greeting,
-    structured paragraphs, optional bullet points, call-to-action, sign-off, and mailto_url.
-    """
-    return _write_email(
-        subject=subject,
-        body_paragraphs=body_paragraphs,
-        recipient_name=recipient_name,
-        to=to,
-        cc=cc,
-        bullet_points=bullet_points,
-        call_to_action=call_to_action,
-        tone=tone,
-        sender_name=sender_name,
-        sender_title=sender_title,
-    )
-
-
-@mcp.tool()
-def analyze_csv(
-    csv_text: Annotated[str, Field(description="Raw CSV text with header row and at least one data row.")],
-    delimiter: Annotated[str, Field(description="Field delimiter character (default ',').")] = ",",
-) -> Dict[str, Any]:
-    """Parse CSV data and return column types, missing counts, numeric stats, and top values."""
-    return _analyze_csv(csv_text=csv_text, delimiter=delimiter)
-
-
-@mcp.tool()
-def format_json(
-    json_text: Annotated[str, Field(description="JSON string to validate and format.")],
-    indent: Annotated[int, Field(description="Indentation spaces (0 to minify, 1-8 to pretty-print).", ge=0, le=8)] = 2,
-    sort_keys: Annotated[bool, Field(description="Sort object keys alphabetically.")] = False,
-) -> Dict[str, Any]:
-    """Validate JSON syntax and return formatted/minified JSON or line/column error details."""
-    return _format_json(json_text=json_text, indent=indent, sort_keys=sort_keys)
-
-
-@mcp.tool()
-def analyze_text(
-    text: Annotated[str, Field(description="Text content to analyze.")],
-    top_n: Annotated[int, Field(description="Number of top keywords to return (1-20).", ge=1, le=20)] = 8,
-) -> Dict[str, Any]:
-    """Compute word/character/sentence counts, reading time, and top keywords."""
-    return _analyze_text(text=text, top_n=top_n)
 
 
 @mcp.tool()
@@ -837,136 +754,15 @@ def watermark_image(
 
 
 @mcp.tool()
-def protect_pdf(
-    file_path: Annotated[str, Field(description="Path to the source PDF.")],
-    password: Annotated[str, Field(description="Password to encrypt the PDF with.")],
+def ocr_document(
+    file_path: Annotated[str, Field(description="Path to the image, PDF, DOCX, or PPTX file.")],
+    dpi: Annotated[int, Field(description="PDF render DPI for OCR (100-260).", ge=100, le=260)] = 180,
+    output_format: Annotated[Literal["txt", "md"], Field(description="Output text format.")] = "txt",
     output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
 ) -> Dict[str, Any]:
-    """Encrypt a PDF file with password protection."""
-    return _protect_pdf(file_path=file_path, password=password, output_dir=output_dir)
+    """Run 100% free local OCR (RapidOCR) on images, scanned/native PDFs, DOCX, or PPTX."""
+    return _ocr_document(file_path=file_path, output_dir=output_dir, dpi=dpi, output_format=output_format)
 
-
-@mcp.tool()
-def unlock_pdf(
-    file_path: Annotated[str, Field(description="Path to the encrypted PDF.")],
-    password: Annotated[str, Field(description="Password to unlock the PDF.")],
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Remove password protection from an encrypted PDF."""
-    return _unlock_pdf(file_path=file_path, password=password, output_dir=output_dir)
-
-
-@mcp.tool()
-def redact_pdf(
-    file_path: Annotated[str, Field(description="Path to the source PDF.")],
-    keywords: Annotated[str, Field(description="Comma-separated keywords/phrases to redact.")] = "",
-    redact_emails: Annotated[bool, Field(description="Automatically redact email addresses.")] = True,
-    redact_phones: Annotated[bool, Field(description="Automatically redact phone numbers.")] = False,
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Permanently redact matching keywords, emails, or phone numbers from a PDF."""
-    return _redact_pdf(
-        file_path=file_path,
-        keywords=keywords,
-        redact_emails=redact_emails,
-        redact_phones=redact_phones,
-        output_dir=output_dir,
-    )
-
-
-@mcp.tool()
-def csv_to_excel(
-    file_path: Annotated[str, Field(description="Path to the source CSV file.")],
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Convert a CSV file into an Excel (.xlsx) workbook."""
-    return _csv_to_excel(file_path=file_path, output_dir=output_dir)
-
-
-@mcp.tool()
-def excel_to_csv(
-    file_path: Annotated[str, Field(description="Path to the source Excel (.xlsx/.xlsm) file.")],
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Convert an Excel workbook into CSV (or a ZIP of CSVs for multiple sheets)."""
-    return _excel_to_csv(file_path=file_path, output_dir=output_dir)
-
-
-@mcp.tool()
-def json_to_excel(
-    file_path: Annotated[str, Field(description="Path to the source JSON file.")],
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Convert a JSON array/object file into an Excel (.xlsx) workbook."""
-    return _json_to_excel(file_path=file_path, output_dir=output_dir)
-
-
-@mcp.tool()
-def excel_to_json(
-    file_path: Annotated[str, Field(description="Path to the source Excel (.xlsx/.xlsm) file.")],
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Convert an Excel workbook into structured JSON."""
-    return _excel_to_json(file_path=file_path, output_dir=output_dir)
-
-
-@mcp.tool()
-def create_zip(
-    file_paths: Annotated[List[str], Field(description="List of file paths to include in the ZIP archive.")],
-    output_name: Annotated[str, Field(description="Output ZIP filename.")] = "archive.zip",
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Bundle multiple files into a compressed ZIP archive."""
-    return _create_zip(file_paths=file_paths, output_dir=output_dir, output_name=output_name)
-
-
-@mcp.tool()
-def extract_zip(
-    file_path: Annotated[str, Field(description="Path to the ZIP archive to extract.")],
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Safely extract files from a ZIP archive."""
-    return _extract_zip(file_path=file_path, output_dir=output_dir)
-
-
-@mcp.tool()
-def convert_image(
-    file_path: Annotated[str, Field(description="Path to the source image.")],
-    target_format: Annotated[Literal["png", "jpg", "webp", "bmp", "ico", "tiff"], Field(description="Target format.")] = "png",
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Convert an image between PNG, JPG, WEBP, BMP, ICO, and TIFF formats."""
-    return _convert_image(file_path=file_path, target_format=target_format, output_dir=output_dir)
-
-
-@mcp.tool()
-def crop_rotate_image(
-    file_path: Annotated[str, Field(description="Path to the source image.")],
-    rotate_angle: Annotated[int, Field(description="Clockwise rotation angle: 0, 90, 180, or 270.")] = 0,
-    flip_horizontal: Annotated[bool, Field(description="Flip image horizontally.")] = False,
-    flip_vertical: Annotated[bool, Field(description="Flip image vertically.")] = False,
-    aspect_ratio: Annotated[Literal["original", "1:1", "16:9", "4:3", "3:2"], Field(description="Center-crop aspect ratio.")] = "original",
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Rotate, flip, and/or center-crop an image."""
-    return _crop_rotate_image(
-        file_path=file_path,
-        rotate_angle=rotate_angle,
-        flip_horizontal=flip_horizontal,
-        flip_vertical=flip_vertical,
-        aspect_ratio=aspect_ratio,
-        output_dir=output_dir,
-    )
-
-
-@mcp.tool()
-def watermark_image(
-    file_path: Annotated[str, Field(description="Path to the source image.")],
-    watermark_text: Annotated[str, Field(description="Watermark text to stamp on the image.")] = "CONFIDENTIAL",
-    output_dir: Annotated[Optional[str], Field(description="Output directory.")] = None,
-) -> Dict[str, Any]:
-    """Stamp a visible text watermark onto an image."""
-    return _watermark_image(file_path=file_path, watermark_text=watermark_text, output_dir=output_dir)
 
 
 def main() -> None:

@@ -1,0 +1,50 @@
+title = "Query Vault 2.0 Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "groq-api-key"
+description = "Groq API Key"
+regex = '''gsk_[A-Za-z0-9]{20,}'''
+tags = ["key", "groq"]
+
+[[rules]]
+id = "pinecone-api-key"
+description = "Pinecone API Key"
+regex = '''pcsk_[A-Za-z0-9_]{20,}'''
+tags = ["key", "pinecone"]
+
+[[rules]]
+id = "mongodb-atlas-uri"
+description = "MongoDB Atlas URI with embedded credentials"
+regex = '''mongodb\+srv://[^:\s]+:[^@\s<]+@[^\s"']+'''
+tags = ["uri", "mongodb"]
+
+[[rules]]
+id = "redis-uri-with-password"
+description = "Redis URI with embedded credentials"
+regex = '''rediss?://[^:\s]+:[^@\s<]+@[^\s"']+'''
+tags = ["uri", "redis"]
+
+[[rules]]
+id = "postgres-uri-with-password"
+description = "PostgreSQL URI with embedded credentials"
+regex = '''postgres(?:ql)?://[^:\s]+:[^@\s<\[]+@[^\s"']+'''
+tags = ["uri", "postgres"]
+
+[allowlist]
+description = "Ignore template placeholders and documentation examples"
+paths = [
+  '''backend/\.env\.template$''',
+  '''README\.md$''',
+  '''scripts/check_secrets\.py$''',
+  '''\.gitleaks\.toml$''',
+]
+regexes = [
+  '''<db_password>''',
+  '''\[YOUR-DATABASE-PASSWORD\]''',
+  '''your_groq_key''',
+  '''your_pinecone_key''',
+  '''user:password@localhost''',
+]

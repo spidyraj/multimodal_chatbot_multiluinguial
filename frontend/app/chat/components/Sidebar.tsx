@@ -17,8 +17,6 @@ interface SidebarProps {
   setMobileSidebarOpen: (open: boolean) => void;
   activeTab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility';
   setActiveTab: (tab: 'chat' | 'projects' | 'audio' | 'skills' | 'utility') => void;
-  utilityCategory?: 'all' | 'compression' | 'images' | 'security' | 'data' | 'convert' | 'organize' | 'edit';
-  onSelectUtilityCategory?: (cat: 'all' | 'compression' | 'images' | 'security' | 'data' | 'convert' | 'organize' | 'edit') => void;
   skillsCount?: number;
   chatMode?: 'natural' | 'document';
   setChatMode?: (mode: 'natural' | 'document') => void;
@@ -51,8 +49,6 @@ export default function Sidebar({
   setMobileSidebarOpen,
   activeTab,
   setActiveTab,
-  utilityCategory = 'all',
-  onSelectUtilityCategory,
   skillsCount = 0,
   chatMode = 'natural',
   setChatMode,
@@ -251,48 +247,14 @@ export default function Sidebar({
               setSelectedProjectId(null);
               setMobileSidebarOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'utility'
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-sm font-semibold cursor-pointer ${activeTab === 'utility'
               ? 'bg-zinc-800/90 text-white shadow-sm border border-zinc-700/60'
               : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60'
               }`}
           >
-            <div className="flex items-center gap-3">
-              <Wrench size={18} className={activeTab === 'utility' ? 'text-rose-400' : 'text-zinc-500'} />
-              <span>Utility</span>
-            </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 font-bold">
-              PDF
-            </span>
+            <Wrench size={18} className={activeTab === 'utility' ? 'text-rose-400' : 'text-zinc-500'} />
+            <span>Utility</span>
           </button>
-
-          {activeTab === 'utility' && onSelectUtilityCategory && (
-            <div className="pl-6 pr-1 pt-1 pb-1 space-y-1">
-              {([
-                ['compression', 'Compression (Img / PDF / Doc)'],
-                ['images', 'Image Tools (Convert / Crop)'],
-                ['security', 'PDF Security (Lock / Redact)'],
-                ['data', 'Data & ZIP (CSV / Excel / JSON)'],
-                ['organize', 'PDF Organize (Merge / Split)'],
-                ['convert', 'Convert (PDF / DOCX / Img)'],
-                ['edit', 'Edit PDF (Rotate / Watermark)'],
-              ] as const).map(([catKey, catLabel]) => (
-                <button
-                  key={catKey}
-                  onClick={() => {
-                    onSelectUtilityCategory(catKey);
-                    setMobileSidebarOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    utilityCategory === catKey
-                      ? 'bg-rose-500/15 text-rose-200 border border-rose-500/30'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60'
-                  }`}
-                >
-                  {catLabel}
-                </button>
-              ))}
-            </div>
-          )}
         </nav>
 
         {/* Scrollable Container: PINNED & RECENT CHATS */}

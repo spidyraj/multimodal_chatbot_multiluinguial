@@ -1,9 +1,13 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Form
 from typing import List
 from models.request_models import ChatRequest, ChatResumeRequest
-from sqlalchemy.orm import Session
-from db.session import get_db
-from db.models import User, Conversation, Message
+from db.models import User
+from db.mongo import (
+    save_chat_turn_mongo,
+    mongo_get_or_create_conversation,
+    mongo_save_conversation_message,
+)
+from db.redis_store import append_chat_turn_redis, get_session_context_with_fallback
 from services.rag_service import RAGService
 from auth.security import get_current_user
 import os
@@ -21,34 +25,11 @@ rag_service = RAGService(
 )
 
 
-def get_or_create_conversation(db: Session, user: User, source: str = "document") -> Conversation:
-    """Get the user's latest active conversation or create a new one."""
-    conv = (
-        db.query(Conversation)
-        .filter(Conversation.user_id == user.id, Conversation.title == source)
-        .order_by(Conversation.created_at.desc())
-        .first()
-    )
-    if not conv:
-        conv = Conversation(user_id=user.id, title=source)
-        db.add(conv)
-        db.commit()
-        db.refresh(conv)
-    return conv
-
-
-def save_message(db: Session, conversation_id: int, role: str, content: str):
-    msg = Message(conversation_id=conversation_id, role=role, content=content)
-    db.add(msg)
-    db.commit()
-
-
 @router.post("/upload")
 async def upload_documents(
     files: List[UploadFile] = File(...),
     mode: str = Form("replace"),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
 ):
     try:
         result = rag_service.process_files(files, current_user.id, mode=mode)
@@ -62,12 +43,21 @@ async def chat(
     request: ChatRequest,
     language: str = "English",
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
 ):
     history = [tuple(msg) for msg in (request.chat_history or [])]
     chat_mode = getattr(request, "mode", "natural") or "natural"
     req_lang = getattr(request, "language", language) or language
     approval_mode = getattr(request, "approval_mode", "auto") or "auto"
+    sess_id = (getattr(request, "session_id", None) or "").strip() or f"user_{current_user.id}_{chat_mode}"
+
+    # Stateless context hydration: if client didn't pass history, load from Redis -> MongoDB
+    if not history:
+        cached_msgs, _ = get_session_context_with_fallback(current_user.id, sess_id, limit=20)
+        history = [
+            (m.get("content", "") if m.get("role") == "user" else "", m.get("content", "") if m.get("role") == "bot" else "")
+            for m in cached_msgs
+        ]
+
     try:
         response = rag_service.get_response(
             question=request.question,
@@ -78,11 +68,37 @@ async def chat(
             mode=chat_mode,
             approval_mode=approval_mode,
         )
-        # Persist to PostgreSQL (only final responses, not pending approvals)
+        # Persist to MongoDB & Redis (per-user, per-chat, per-session)
         if not response.get("requires_approval"):
-            conv = get_or_create_conversation(db, current_user, source="document")
-            save_message(db, conv.id, "user", request.question)
-            save_message(db, conv.id, "bot", response["answer"])
+            conv = mongo_get_or_create_conversation(current_user.id, title="document")
+            mongo_save_conversation_message(conv["id"], "user", request.question)
+            mongo_save_conversation_message(conv["id"], "bot", response["answer"])
+            try:
+                save_chat_turn_mongo(
+                    user_id=current_user.id,
+                    username=current_user.username,
+                    session_id=sess_id,
+                    chat_title=request.question[:60],
+                    mode=chat_mode,
+                    language=req_lang,
+                    user_message=request.question,
+                    bot_message=response["answer"],
+                    metadata={"audio_url": response.get("audio_url")},
+                )
+            except Exception as mongo_exc:
+                print(f"MongoDB save warning: {mongo_exc}")
+            try:
+                append_chat_turn_redis(
+                    user_id=current_user.id,
+                    session_id=sess_id,
+                    user_message=request.question,
+                    bot_message=response["answer"],
+                    mode=chat_mode,
+                    language=req_lang,
+                    metadata={"audio_url": response.get("audio_url")},
+                )
+            except Exception as redis_exc:
+                print(f"Redis save warning: {redis_exc}")
         return response
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

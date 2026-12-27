@@ -33,6 +33,7 @@ from tools.pdf_suite_tools import (  # noqa: E402
     images_to_pdf,
     json_to_excel,
     merge_pdfs,
+    ocr_document,
     office_to_pdf,
     pdf_to_docx,
     pdf_to_images,
@@ -246,3 +247,24 @@ def test_image_utilities_convert_crop_watermark(tmp_path: Path):
 
     wm = watermark_image(str(src), watermark_text="QUERY VAULT", output_dir=str(tmp_path))
     assert Path(wm["file_path"]).exists()
+
+
+def test_ocr_document_on_image_and_pdf(tmp_path: Path):
+    from PIL import ImageDraw
+
+    img_p = tmp_path / "ocr_sample.png"
+    im = Image.new("RGB", (500, 140), (255, 255, 255))
+    draw = ImageDraw.Draw(im)
+    draw.text((30, 50), "QUERY VAULT OCR 2026", fill=(0, 0, 0))
+    im.save(str(img_p))
+    im.close()
+
+    res_img = ocr_document(str(img_p), output_dir=str(tmp_path), output_format="txt")
+    assert res_img["success"] is True
+    assert Path(res_img["file_path"]).exists()
+    assert "QUERY" in res_img["extracted_text"].upper() or len(res_img["extracted_text"]) > 0
+
+    pdf_p = _make_sample_pdf(tmp_path, "ocr_doc.pdf", pages=1)
+    res_pdf = ocr_document(str(pdf_p), output_dir=str(tmp_path), output_format="md")
+    assert res_pdf["success"] is True
+    assert "Sample Page 1" in res_pdf["extracted_text"]

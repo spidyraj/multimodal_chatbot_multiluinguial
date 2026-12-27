@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import docx
-import fitz  # PyMuPDF
+import pymupdf as fitz
 import openpyxl
 from PIL import Image
 from pptx import Presentation
@@ -1318,4 +1318,124 @@ def watermark_image(
         "file_path": str(out_path),
         "preview_type": "image",
         "summary": f"Applied watermark '{label}' to {out_name}.",
+    }
+
+
+_OCR_ENGINE = None
+
+
+def _get_ocr_engine():
+    global _OCR_ENGINE
+    if _OCR_ENGINE is None:
+        from rapidocr_onnxruntime import RapidOCR
+        _OCR_ENGINE = RapidOCR()
+    return _OCR_ENGINE
+
+
+def _run_ocr_on_image_bytes(img_bytes: bytes) -> str:
+    import numpy as np
+    from io import BytesIO
+
+    img = Image.open(BytesIO(img_bytes)).convert("RGB")
+    arr = np.array(img)
+    img.close()
+    engine = _get_ocr_engine()
+    res, _ = engine(arr)
+    if not res:
+        return ""
+    lines = [str(item[1]).strip() for item in res if len(item) >= 2 and str(item[1]).strip()]
+    return "\n".join(lines)
+
+
+def ocr_document(
+    file_path: str,
+    output_dir: Optional[str] = None,
+    dpi: int = 180,
+    output_format: str = "txt",
+) -> Dict[str, Any]:
+    """Run free local OCR (RapidOCR ONNX) on images, PDFs (scanned or native), DOCX, or PPTX."""
+    out_dir = _resolve_out_dir(output_dir)
+    src = Path(file_path)
+    ext = src.suffix.lower()
+    fmt = "md" if (output_format or "").lower() == "md" else "txt"
+    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", src.stem)[:40] or "ocr"
+    out_name = f"{stem}_ocr_{uuid.uuid4().hex[:8]}.{fmt}"
+    out_path = out_dir / out_name
+
+    sections: List[str] = []
+    pages_processed = 0
+
+    if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"):
+        with open(file_path, "rb") as f:
+            text = _run_ocr_on_image_bytes(f.read())
+        pages_processed = 1
+        if text:
+            sections.append(text)
+    elif ext == ".pdf":
+        zoom = max(100, min(dpi, 260)) / 72.0
+        mat = fitz.Matrix(zoom, zoom)
+        doc = fitz.open(file_path)
+        pages_processed = len(doc)
+        for idx, page in enumerate(doc):
+            native_txt = (page.get_text("text") or "").strip()
+            pix = page.get_pixmap(matrix=mat, alpha=False)
+            ocr_txt = _run_ocr_on_image_bytes(pix.tobytes("png"))
+            chosen = ocr_txt if len(ocr_txt) > len(native_txt) else (native_txt or ocr_txt)
+            if chosen:
+                header = f"## Page {idx + 1}" if fmt == "md" else f"--- Page {idx + 1} ---"
+                sections.append(f"{header}\n{chosen}")
+        doc.close()
+    elif ext == ".docx":
+        word_doc = docx.Document(file_path)
+        para_lines = [p.text.strip() for p in word_doc.paragraphs if p.text.strip()]
+        if para_lines:
+            sections.append("\n".join(para_lines))
+        media_ocr: List[str] = []
+        with zipfile.ZipFile(file_path, "r") as zf:
+            for item in zf.infolist():
+                low = item.filename.lower()
+                if low.startswith("word/media/") and low.endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp")):
+                    txt = _run_ocr_on_image_bytes(zf.read(item.filename))
+                    if txt:
+                        media_ocr.append(f"[Embedded Image: {os.path.basename(item.filename)}]\n{txt}")
+        if media_ocr:
+            sections.extend(media_ocr)
+        pages_processed = 1
+    elif ext == ".pptx":
+        prs = Presentation(file_path)
+        pages_processed = len(prs.slides)
+        for idx, slide in enumerate(prs.slides):
+            slide_parts: List[str] = []
+            for shape in slide.shapes:
+                if shape.has_text_frame and shape.text_frame.text.strip():
+                    slide_parts.append(shape.text_frame.text.strip())
+                elif shape.shape_type == 13:  # PICTURE
+                    try:
+                        img_txt = _run_ocr_on_image_bytes(shape.image.blob)
+                        if img_txt:
+                            slide_parts.append(img_txt)
+                    except Exception:
+                        pass
+            if slide_parts:
+                header = f"## Slide {idx + 1}" if fmt == "md" else f"--- Slide {idx + 1} ---"
+                sections.append(f"{header}\n" + "\n".join(slide_parts))
+    else:
+        with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+            txt = f.read(50000).strip()
+        if txt:
+            sections.append(txt)
+        pages_processed = 1
+
+    extracted_text = "\n\n".join(sections).strip() or "(No readable text detected by OCR.)"
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(extracted_text)
+
+    return {
+        "success": True,
+        "filename": out_name,
+        "file_path": str(out_path),
+        "page_count": pages_processed,
+        "extracted_text": extracted_text,
+        "preview_type": "code",
+        "summary": f"OCR completed across {pages_processed} page(s)/slide(s) ({len(extracted_text)} chars extracted).",
     }

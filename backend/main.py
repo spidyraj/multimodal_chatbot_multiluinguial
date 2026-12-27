@@ -1,6 +1,8 @@
 import os
 from db.models import Base
 from db.session import engine
+from db.mongo import init_mongo, get_mongo_status
+from db.redis_store import init_redis, get_redis_status
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +18,8 @@ def startup_event():
     print("Initializing database tables...")
     Base.metadata.create_all(bind=engine)
     print("Database tables initialized!")
+    init_mongo()
+    init_redis()
 
 # Ensure static directories exist
 os.makedirs("static/audio", exist_ok=True)
@@ -81,4 +85,9 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "service": "query-vault-api"}
+    return {
+        "status": "healthy",
+        "service": "query-vault-api",
+        "mongodb": get_mongo_status(),
+        "redis": get_redis_status(),
+    }

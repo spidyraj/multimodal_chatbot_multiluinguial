@@ -8,6 +8,7 @@ class ChatRequest(BaseModel):
     language: Optional[str] = "English"
     custom_instructions: Optional[str] = None
     approval_mode: Optional[str] = "auto"  # "auto" or "custom"
+    session_id: Optional[str] = None
 
 
 class ChatResumeRequest(BaseModel):

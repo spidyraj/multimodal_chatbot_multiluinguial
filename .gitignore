@@ -18,8 +18,11 @@ venv/
 # Generated Runtime Artifacts
 MCP SERVER/generated/
 backend/static/generated/
+backend/static/uploads/
 backend/static/audio/
 *.mp3
+*.db
+.pytest_cache/
 
 # Frontend (Next.js / Node)
 frontend/node_modules/
