@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare, Headphones, Gamepad2, Sparkles,
   Download, Share2, Trash2, Menu, Volume2, VolumeX, Dices
@@ -38,6 +38,28 @@ export default function ChatHeader({
 }: ChatHeaderProps) {
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
+
+  useEffect(() => {
+    if (!showDownloadMenu && !showShareMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('[data-header-menu="true"]')) return;
+      setShowDownloadMenu(false);
+      setShowShareMenu(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowDownloadMenu(false);
+        setShowShareMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [showDownloadMenu, showShareMenu]);
 
   return (
     <div
@@ -94,7 +116,7 @@ export default function ChatHeader({
             {onOpenMcGames && (
               <button
                 onClick={onOpenMcGames}
-                title="Open Minecraft Mini-Games (Tic-Tac-Toe, Block Miner, Memory)"
+                title="Open Minecraft Tic-Tac-Toe"
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-500/60 bg-amber-950/50 text-amber-300 hover:text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
               >
                 <Dices size={15} />
@@ -122,15 +144,15 @@ export default function ChatHeader({
         {hasMessages && (
           <>
             {/* Download */}
-            <div className="relative">
+            <div className="relative" data-header-menu="true">
               <button
                 onClick={() => { setShowDownloadMenu(p => !p); setShowShareMenu(false); }}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500 transition-all text-xs font-bold"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500 transition-all text-xs font-bold cursor-pointer"
               >
                 <Download size={14} /> <span className="hidden sm:inline">Download</span>
               </button>
               {showDownloadMenu && (
-                <div className="absolute right-0 top-11 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[140px]">
+                <div className="absolute right-0 top-11 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[140px] qv-pop-in">
                   {([['txt', '📝 TXT'], ['json', '🗂️ JSON'], ['doc', '📄 DOC']] as const).map(([fmt, label]) => (
                     <button
                       key={fmt}
@@ -145,15 +167,15 @@ export default function ChatHeader({
             </div>
 
             {/* Share */}
-            <div className="relative">
+            <div className="relative" data-header-menu="true">
               <button
                 onClick={() => { setShowShareMenu(p => !p); setShowDownloadMenu(false); }}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500 transition-all text-xs font-bold"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500 transition-all text-xs font-bold cursor-pointer"
               >
                 <Share2 size={14} /> <span className="hidden sm:inline">Share</span>
               </button>
               {showShareMenu && (
-                <div className="absolute right-0 top-11 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[160px]">
+                <div className="absolute right-0 top-11 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl py-2 z-50 min-w-[160px] qv-pop-in">
                   <button
                     onClick={() => { onShare('whatsapp'); setShowShareMenu(false); }}
                     className="w-full text-left px-4 py-2.5 text-xs text-emerald-400 hover:bg-zinc-800 transition-all font-semibold flex items-center gap-2"

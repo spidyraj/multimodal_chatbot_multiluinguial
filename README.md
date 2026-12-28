@@ -266,12 +266,15 @@ FORBIDDEN = ["os", "subprocess", "sys", "shutil", "socket", "ctypes"]
 
 ---
 
-## 📋 Interactive Canvas Workspace
+## 📋 Artifacts Studio & Interactive Canvas
 
-Inspired by modern AI artifact workspaces (Claude Artifacts & OpenAI Canvas):
-- **Live Slide-Out Drawer**: Appears on the right side of the screen when code, spreadsheets, or documents are generated.
-- **In-Browser Code Execution**: Edit Python code live in the editor and click **▶ Run Code** to see real-time terminal output.
-- **1-Click Export**: Convert any Canvas artifact into a downloadable **PDF** or **Excel (.xlsx)** spreadsheet with a single click.
+Inspired by modern AI artifact workspaces:
+- **Dedicated Sidebar Artifacts Section (`ArtifactsSection.tsx`)**: Browse, search, and filter all generated **Word / Docs**, **Excel**, **PowerPoint**, **PDF**, **Code**, and **Image** artifacts across both active sessions and saved cloud history.
+- **Auto-Open Themed Viewer (`CanvasPanel.tsx`)**: Newly generated outputs open automatically in a smooth 60fps slide-out workspace with selectable themes:
+  - **PowerPoint**: `Midnight`, `Executive`, `Emerald`, `Sunset`, `Minimal`
+  - **Excel**: `Ocean Blue`, `Emerald`, `Slate Dark`, `Warm Amber`
+  - **Word / Document**: `Classic Paper`, `Modern Serif`, `Executive Blue`, `Dark Reader`
+- **In-Browser Code Execution & 1-Click Export**: Edit Python live in the editor, run it in an isolated sandbox, and download outputs cleanly.
 - **Structured Syntax**: Handled through standardized canvas tags:
   ```markdown
   <<<CANVAS:type="code" title="Data Analysis" language="python">>>
@@ -308,8 +311,9 @@ graph LR
 Query Vault features 2 refined visual modes switchable with 1 click from the header:
 
 ### 1. ✨ Studio Default
-- Clean, high-contrast production workspace with subtle drifting ambient background shapes (`VoxelMotionEffect`), a Three.js Baby-Genie 3D mascot (`AssistantMascot3D`), and a distraction-free chat experience.
-- Full chat productivity controls: **Message Queueing**, **Stop &amp; Retry**, **Inline Question Edit**, **Thumbs Up/Down Feedback**, **Prev/Next Response Navigator**, **Universal Sandboxed File Attachments**, and **2-hour `sessionStorage` TTL persistence** across refreshes.
+- Animated showcase landing page (`app/page.tsx`) with drifting ambient glows, auto-cycling live preview, and moving capabilities marquee.
+- Clean, high-contrast workspace with **Auto Mode** execution (instant PDF/Excel/PPTX/Word/utility runs), minimal **single-color white 3D avatar with blue tech specs** (`AssistantMascot3D`), concise interactive tour (`WalkthroughModal`), GPU-composited 60fps transitions, and debounced `sessionStorage` TTL persistence across refreshes.
+- Full chat productivity controls: **Message Queueing**, **Stop &amp; Retry**, **Inline Question Edit**, **Thumbs Up/Down Feedback**, **Prev/Next Response Navigator**, **LLM Auto-Naming** (1st &amp; 3rd turn), **Universal Sandboxed File Attachments**, **Delete-to-New-Chat**, and **`⌘K` / `Ctrl+K`** New Chat shortcut.
 
 ### 2. 🧱 Minecraft / 8-Bit Pixel Mode
 - **Authentic Minecraft GUI**: 0px sharp corners, beveled stone inventory slots, drifting 8-bit pixel sprites in the background, and synthesized Web Audio game click/XP sound packs (`Classic Block`, `Retro 8-Bit`, `XP Orb`, `Muted`).
@@ -426,11 +430,13 @@ Located in `MCP SERVER/`, this server is **completely decoupled** from `backend/
 
 ---
 
-## 🔐 DevSecOps & Git Leak Prevention Pipeline
+## 🔐 DevSecOps, Sonar & Git Leak Prevention
 
-To prevent accidental commits or pushes of API keys and database URIs:
-- **GitHub Actions CI ([.github/workflows/gitleaks.yml](.github/workflows/gitleaks.yml))**: Runs `gitleaks/gitleaks-action@v2` across full commit history on every `push` and `pull_request` using [.gitleaks.toml](.gitleaks.toml) (detecting Groq, Pinecone, MongoDB Atlas, Redis, PostgreSQL, and private key leaks).
-- **Local Pre-Push Hook ([scripts/check_secrets.py](scripts/check_secrets.py) + `.git/hooks/pre-push`)**: Automatically scans tracked files before every `git push` and blocks the push if any real secret or `.env` file is staged/tracked.
+To protect code quality, security posture, and secrets before and after every push:
+- **SonarQube / SonarCloud CI ([.github/workflows/sonar.yml](.github/workflows/sonar.yml) + [sonar-project.properties](sonar-project.properties))**: Runs backend & MCP `pytest --cov` coverage, frontend `tsc --noEmit` + `next lint`, and `SonarSource/sonarqube-scan-action@v4` on pushes and PRs.
+- **GitHub Actions Gitleaks ([.github/workflows/gitleaks.yml](.github/workflows/gitleaks.yml))**: Scans commit history on every `push` and `pull_request` using [.gitleaks.toml](.gitleaks.toml).
+- **Local Pre-Push Hook ([scripts/check_secrets.py](scripts/check_secrets.py) + `.git/hooks/pre-push`)**: Blocks pushes if any secret or `.env` file is tracked.
+- **Input & Output Guardrails**: Prompt-injection/internal-probing defense, PII masking, secret redaction, friendly action labels (zero leaked internal tool names), and soft-delete persistence across chats, projects, and files.
 
 ---
 

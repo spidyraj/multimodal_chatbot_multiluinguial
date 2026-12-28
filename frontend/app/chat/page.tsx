@@ -888,7 +888,7 @@ export default function ChatPage() {
             chat_history: historyTuples,
             language,
             mode: chatMode,
-            approval_mode: 'custom',
+            approval_mode: 'auto',
             custom_instructions: combinedCustomInstructions,
             session_id: chatSessionId,
             attachment_paths: attachmentsSnapshot.map((f) => f.localPath).filter(Boolean),

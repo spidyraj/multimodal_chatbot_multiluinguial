@@ -66,56 +66,58 @@ export default function AssistantMascot3D({
     rimLight.position.set(-2.5, 1.5, 2.2);
     scene.add(rimLight);
 
-    // Materials per theme
+    // Materials per theme — single clean color body in default (only blue tech specs stand out)
     const shellMat = new THREE.MeshStandardMaterial({
-      color: isMc ? 0x544f47 : 0xf1f5f9, // Minecraft stone vs whitish pearl
-      roughness: isMc ? 0.8 : 0.26,
-      metalness: isMc ? 0.08 : 0.08,
+      color: isMc ? 0x544f47 : 0xf8fafc, // Minecraft stone vs uniform crisp white
+      roughness: isMc ? 0.8 : 0.24,
+      metalness: isMc ? 0.08 : 0.06,
     });
     const darkVisorMat = new THREE.MeshStandardMaterial({
-      color: isMc ? 0x171512 : 0xffffff, // Clean white face in default (no black face)
+      color: isMc ? 0x171512 : 0xf8fafc, // Uniform single color face in default
       roughness: isMc ? 0.7 : 0.24,
-      metalness: isMc ? 0.1 : 0.05,
+      metalness: isMc ? 0.1 : 0.06,
     });
     const accentMat = new THREE.MeshStandardMaterial({
-      color: isMc ? 0x55ff55 : 0x38bdf8, // Emerald green vs sky-blue
-      emissive: isMc ? 0x22c55e : 0x0ea5e9,
-      emissiveIntensity: isMc ? 0.45 : 0.4,
-      roughness: isMc ? 0.6 : 0.25,
-      metalness: 0.2,
+      color: isMc ? 0x55ff55 : 0xf8fafc, // Uniform white in default; emerald in Minecraft
+      emissive: isMc ? 0x22c55e : 0xe2e8f0,
+      emissiveIntensity: isMc ? 0.45 : 0.08,
+      roughness: isMc ? 0.6 : 0.24,
+      metalness: isMc ? 0.2 : 0.06,
     });
     const genieWispMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc, // Crisp white genie tail
+      color: 0xf8fafc, // Same crisp white tail
       emissive: 0xe2e8f0,
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.12,
       transparent: true,
-      opacity: isMc ? 0.95 : 0.92,
-      roughness: isMc ? 0.5 : 0.2,
+      opacity: isMc ? 0.95 : 0.96,
+      roughness: isMc ? 0.5 : 0.22,
     });
     const metalMat = new THREE.MeshStandardMaterial({
-      color: isMc ? 0x9e9587 : 0xcbd5e1,
-      roughness: isMc ? 0.65 : 0.25,
-      metalness: isMc ? 0.2 : 0.7,
+      color: isMc ? 0x9e9587 : 0xf8fafc,
+      roughness: isMc ? 0.65 : 0.24,
+      metalness: isMc ? 0.2 : 0.06,
+    });
+    const specsFrameMat = new THREE.MeshStandardMaterial({
+      color: isMc ? 0x55ffff : 0x2563eb,
+      emissive: isMc ? 0x06b6d4 : 0x1d4ed8,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+      metalness: 0.5,
     });
     const specsLensMat = new THREE.MeshPhysicalMaterial({
       color: isMc ? 0x55ffff : 0x38bdf8,
       emissive: isMc ? 0x06b6d4 : 0x0284c7,
-      emissiveIntensity: 0.38,
+      emissiveIntensity: 0.42,
       transparent: true,
-      opacity: isMc ? 0.6 : 0.45,
-      roughness: isMc ? 0.3 : 0.08,
-      metalness: 0.12,
+      opacity: isMc ? 0.6 : 0.48,
+      roughness: isMc ? 0.3 : 0.06,
+      metalness: 0.14,
     });
     const eyeMat = new THREE.MeshStandardMaterial({
-      color: isMc ? 0x55ff55 : 0x0284c7, // Crisp sky-blue eyes on white face in default
-      emissive: isMc ? 0x55ff55 : 0x0ea5e9,
-      emissiveIntensity: isMc ? 0.95 : 0.55,
+      color: isMc ? 0x55ff55 : 0x0f172a, // Crisp subtle dark eyes/smile behind blue specs
+      emissive: isMc ? 0x55ff55 : 0x0f172a,
+      emissiveIntensity: isMc ? 0.95 : 0.05,
       roughness: 0.2,
-    });
-    const cheekMat = new THREE.MeshBasicMaterial({
-      color: isMc ? 0x55ffff : 0xf472b6,
-      transparent: true,
-      opacity: isMc ? 0.45 : 0.52,
     });
 
     // Root Mascot Group
@@ -194,18 +196,20 @@ export default function AssistantMascot3D({
     rightEye.position.set(0.21, 0.03, eyeZ);
     headGroup.add(rightEye);
 
-    // Cheeks
-    const cheekGeo = isMc ? new THREE.BoxGeometry(0.12, 0.07, 0.04) : new THREE.SphereGeometry(0.056, 12, 12);
-    const cheekZ = isMc ? 0.59 : 0.57;
-    const leftCheek = new THREE.Mesh(cheekGeo, cheekMat);
-    if (!isMc) leftCheek.scale.set(1.3, 0.7, 0.4);
-    leftCheek.position.set(-0.35, -0.11, cheekZ);
-    headGroup.add(leftCheek);
-
-    const rightCheek = new THREE.Mesh(cheekGeo, cheekMat);
-    if (!isMc) rightCheek.scale.set(1.3, 0.7, 0.4);
-    rightCheek.position.set(0.35, -0.11, cheekZ);
-    headGroup.add(rightCheek);
+    // Subtle cheeks only in Minecraft mode for clean single-color default avatar
+    if (isMc) {
+      const cheekMat = new THREE.MeshBasicMaterial({
+        color: 0x55ffff,
+        transparent: true,
+        opacity: 0.45,
+      });
+      const cheekGeo = new THREE.BoxGeometry(0.12, 0.07, 0.04);
+      const leftCheek = new THREE.Mesh(cheekGeo, cheekMat);
+      leftCheek.position.set(-0.35, -0.11, 0.59);
+      const rightCheek = new THREE.Mesh(cheekGeo, cheekMat);
+      rightCheek.position.set(0.35, -0.11, 0.59);
+      headGroup.add(leftCheek, rightCheek);
+    }
 
     // Cute Big Happy Smile / Mouth
     if (isMc) {
@@ -253,8 +257,8 @@ export default function AssistantMascot3D({
     specsGroup.add(rightRim);
 
     const bridge = new THREE.Mesh(
-      isMc ? new THREE.BoxGeometry(0.12, 0.05, 0.04) : new THREE.CylinderGeometry(0.02, 0.02, 0.12, 10),
-      metalMat
+      isMc ? new THREE.BoxGeometry(0.12, 0.05, 0.04) : new THREE.CylinderGeometry(0.022, 0.022, 0.12, 10),
+      specsFrameMat
     );
     if (!isMc) bridge.rotation.z = Math.PI / 2;
     bridge.position.set(0, 0.03, 0);
@@ -269,12 +273,13 @@ export default function AssistantMascot3D({
     bodyMesh.position.set(0, -0.26, 0);
     mascot.add(bodyMesh);
 
-    const chestCore = new THREE.Mesh(
-      isMc ? new THREE.BoxGeometry(0.18, 0.18, 0.06) : new THREE.TorusGeometry(0.095, 0.022, 12, 24),
-      accentMat
-    );
-    chestCore.position.set(0, -0.23, isMc ? 0.29 : 0.31);
-    mascot.add(chestCore);
+    const chestCore = isMc
+      ? new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.06), accentMat)
+      : null;
+    if (chestCore) {
+      chestCore.position.set(0, -0.23, 0.29);
+      mascot.add(chestCore);
+    }
 
     // Small Left Arm + Tiny Hand
     const leftArmGroup = new THREE.Group();
